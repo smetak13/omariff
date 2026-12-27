@@ -25,7 +25,7 @@ QString defaultTrackName(int instrument, bool isDrums) {
 }
 
 QJsonObject Note::toJson() const {
-    return {
+    QJsonObject obj{
         {QStringLiteral("string"), string},
         {QStringLiteral("fret"), fret},
         {QStringLiteral("tie"), tie},
@@ -35,6 +35,23 @@ QJsonObject Note::toJson() const {
         {QStringLiteral("bend"), bend},
         {QStringLiteral("vibrato"), vibrato}
     };
+    if (dead)
+        obj.insert(QStringLiteral("dead"), true);
+    if (slideType != 0)
+        obj.insert(QStringLiteral("slideType"), slideType);
+    if (bendValue != 0)
+        obj.insert(QStringLiteral("bendValue"), bendValue);
+    if (staccato)
+        obj.insert(QStringLiteral("staccato"), true);
+    if (trill)
+        obj.insert(QStringLiteral("trill"), true);
+    if (grace)
+        obj.insert(QStringLiteral("grace"), true);
+    if (accent != 0)
+        obj.insert(QStringLiteral("accent"), accent);
+    if (!harmonic.isEmpty())
+        obj.insert(QStringLiteral("harmonic"), harmonic);
+    return obj;
 }
 
 Note Note::fromJson(const QJsonObject &obj) {
@@ -42,11 +59,19 @@ Note Note::fromJson(const QJsonObject &obj) {
     n.string = obj.value(QStringLiteral("string")).toInt(0);
     n.fret = obj.value(QStringLiteral("fret")).toInt(0);
     n.tie = obj.value(QStringLiteral("tie")).toBool(false);
+    n.dead = obj.value(QStringLiteral("dead")).toBool(false);
     n.ghost = obj.value(QStringLiteral("ghost")).toBool(false);
     n.hammerOn = obj.value(QStringLiteral("hammerOn")).toBool(false);
     n.slide = obj.value(QStringLiteral("slide")).toBool(false);
+    n.slideType = obj.value(QStringLiteral("slideType")).toInt(n.slide ? 1 : 0);
     n.bend = obj.value(QStringLiteral("bend")).toBool(false);
+    n.bendValue = obj.value(QStringLiteral("bendValue")).toInt(n.bend ? 100 : 0);
     n.vibrato = obj.value(QStringLiteral("vibrato")).toBool(false);
+    n.staccato = obj.value(QStringLiteral("staccato")).toBool(false);
+    n.trill = obj.value(QStringLiteral("trill")).toBool(false);
+    n.grace = obj.value(QStringLiteral("grace")).toBool(false);
+    n.accent = obj.value(QStringLiteral("accent")).toInt(0);
+    n.harmonic = obj.value(QStringLiteral("harmonic")).toString();
     return n;
 }
 
@@ -54,7 +79,7 @@ QJsonObject Beat::toJson() const {
     QJsonArray notesArr;
     for (const Note &n : notes)
         notesArr.append(n.toJson());
-    return {
+    QJsonObject obj{
         {QStringLiteral("duration"), duration},
         {QStringLiteral("dotted"), dotted},
         {QStringLiteral("tuplet"), tuplet},
@@ -62,6 +87,21 @@ QJsonObject Beat::toJson() const {
         {QStringLiteral("palmMute"), palmMute},
         {QStringLiteral("notes"), notesArr}
     };
+    if (letRing)
+        obj.insert(QStringLiteral("letRing"), true);
+    if (tremoloPicking)
+        obj.insert(QStringLiteral("tremoloPicking"), true);
+    if (tap)
+        obj.insert(QStringLiteral("tap"), true);
+    if (slap)
+        obj.insert(QStringLiteral("slap"), true);
+    if (pop)
+        obj.insert(QStringLiteral("pop"), true);
+    if (pickStroke != 0)
+        obj.insert(QStringLiteral("pickStroke"), pickStroke);
+    if (brush != 0)
+        obj.insert(QStringLiteral("brush"), brush);
+    return obj;
 }
 
 Beat Beat::fromJson(const QJsonObject &obj) {
@@ -71,6 +111,13 @@ Beat Beat::fromJson(const QJsonObject &obj) {
     b.tuplet = obj.value(QStringLiteral("tuplet")).toInt(0);
     b.rest = obj.value(QStringLiteral("rest")).toBool(false);
     b.palmMute = obj.value(QStringLiteral("palmMute")).toBool(false);
+    b.letRing = obj.value(QStringLiteral("letRing")).toBool(false);
+    b.tremoloPicking = obj.value(QStringLiteral("tremoloPicking")).toBool(false);
+    b.tap = obj.value(QStringLiteral("tap")).toBool(false);
+    b.slap = obj.value(QStringLiteral("slap")).toBool(false);
+    b.pop = obj.value(QStringLiteral("pop")).toBool(false);
+    b.pickStroke = obj.value(QStringLiteral("pickStroke")).toInt(0);
+    b.brush = obj.value(QStringLiteral("brush")).toInt(0);
     const QJsonArray notesArr = obj.value(QStringLiteral("notes")).toArray();
     b.notes.reserve(notesArr.size());
     for (const QJsonValue &v : notesArr)
@@ -82,13 +129,18 @@ QJsonObject Measure::toJson() const {
     QJsonArray beatsArr;
     for (const Beat &b : beats)
         beatsArr.append(b.toJson());
-    return {
+    QJsonObject obj{
         {QStringLiteral("tempo"), tempo},
         {QStringLiteral("timeSigNum"), timeSigNum},
         {QStringLiteral("timeSigDen"), timeSigDen},
         {QStringLiteral("marker"), marker},
         {QStringLiteral("beats"), beatsArr}
     };
+    if (repeatOpen)
+        obj.insert(QStringLiteral("repeatOpen"), true);
+    if (repeatClose > 0)
+        obj.insert(QStringLiteral("repeatClose"), repeatClose);
+    return obj;
 }
 
 Measure Measure::fromJson(const QJsonObject &obj) {
@@ -97,6 +149,8 @@ Measure Measure::fromJson(const QJsonObject &obj) {
     m.timeSigNum = obj.value(QStringLiteral("timeSigNum")).toInt(4);
     m.timeSigDen = obj.value(QStringLiteral("timeSigDen")).toInt(4);
     m.marker = obj.value(QStringLiteral("marker")).toString();
+    m.repeatOpen = obj.value(QStringLiteral("repeatOpen")).toBool(false);
+    m.repeatClose = obj.value(QStringLiteral("repeatClose")).toInt(0);
     const QJsonArray beatsArr = obj.value(QStringLiteral("beats")).toArray();
     m.beats.reserve(beatsArr.size());
     for (const QJsonValue &v : beatsArr)

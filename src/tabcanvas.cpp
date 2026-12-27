@@ -16,8 +16,8 @@ constexpr qreal kPagePaddingX = 24.0;
 constexpr qreal kPagePaddingTop = 20.0;
 constexpr qreal kPagePaddingBottom = 36.0;
 constexpr qreal kStringSpacing = 17.0;
-constexpr qreal kHeaderHeight = 48.0;
-constexpr qreal kRhythmHeight = 36.0;
+constexpr qreal kHeaderHeight = 60.0;
+constexpr qreal kRhythmHeight = 42.0;
 constexpr qreal kRowGap = 24.0;
 constexpr qreal kClefWidth = 38.0;
 constexpr qreal kTimeSigWidth = 24.0;
@@ -92,6 +92,39 @@ const Note *findNoteOnString(const Beat &beat, int stringIndex) {
             return &n;
     }
     return nullptr;
+}
+
+QString bendLabelForValue(int bendValue) {
+    if (bendValue <= 0)
+        return QStringLiteral("full");
+    if (bendValue <= 35)
+        return QStringLiteral("1/4");
+    if (bendValue <= 75)
+        return QStringLiteral("1/2");
+    if (bendValue <= 125)
+        return QStringLiteral("full");
+    if (bendValue <= 175)
+        return QStringLiteral("1½");
+    return QStringLiteral("2");
+}
+
+void drawVibratoWave(QPainter *painter, qreal x1, qreal x2, qreal y, const QColor &color) {
+    const qreal span = std::max<qreal>(14.0, x2 - x1);
+    const qreal step = 3.5;
+    QPainterPath wave;
+    wave.moveTo(x1, y);
+    qreal x = x1;
+    bool up = true;
+    while (x + step <= x1 + span) {
+        const qreal nextX = x + step;
+        const qreal midX = (x + nextX) * 0.5;
+        const qreal ctrlY = up ? (y - 3.2) : (y + 3.2);
+        wave.quadTo(midX, ctrlY, nextX, y);
+        x = nextX;
+        up = !up;
+    }
+    painter->setPen(QPen(color, 1.15));
+    painter->drawPath(wave);
 }
 
 }
@@ -289,7 +322,10 @@ void TabCanvas::relayout() {
             for (const Beat &b : m.beats)
                 beatsW += beatBaseWidth(b);
         }
-        qreal total = kMeasurePadLeft + kMeasurePadRight + beatsW + (showTimeSig ? kTimeSigWidth : 0.0);
+        qreal total = kMeasurePadLeft + kMeasurePadRight + beatsW
+            + (showTimeSig ? kTimeSigWidth : 0.0)
+            + (m.repeatOpen ? 10.0 : 0.0)
+            + (m.repeatClose > 0 ? 10.0 : 0.0);
         idealWidths.append(std::max(kMinMeasureWidth, total));
     }
 
@@ -333,10 +369,12 @@ void TabCanvas::relayout() {
             ml.rect = QRectF(cursorX, row.y, w, row.height);
             ml.showTimeSig = showTimeSigs[mi];
             ml.showTempo = showTempos[mi];
-            ml.contentLeft = cursorX + kMeasurePadLeft + (ml.showTimeSig ? kTimeSigWidth : 0.0);
-
             const Measure &m = track->measures[mi];
-            const qreal contentW = std::max(24.0, (cursorX + w - kMeasurePadRight) - ml.contentLeft);
+            ml.contentLeft = cursorX + kMeasurePadLeft
+                + (ml.showTimeSig ? kTimeSigWidth : 0.0)
+                + (m.repeatOpen ? 10.0 : 0.0);
+
+            const qreal contentW = std::max(24.0, (cursorX + w - kMeasurePadRight - (m.repeatClose > 0 ? 10.0 : 0.0)) - ml.contentLeft);
             ml.beats.clear();
             if (!m.beats.isEmpty()) {
                 qreal totalBeatIdeal = 0.0;
@@ -582,17 +620,57 @@ void TabCanvas::drawMeasure(QPainter *painter, const Track &track, const Measure
     barPenColor.setAlphaF(m_lightTheme ? 0.42 : 0.45);
     painter->setPen(QPen(barPenColor, 1.25));
     painter->drawLine(QPointF(ml.rect.right(), row.staffTop), QPointF(ml.rect.right(), row.staffBottom));
-    if (isLastMeasure) {
+    if (isLastMeasure && measure.repeatClose == 0) {
         painter->setPen(QPen(barPenColor, 2.5));
         painter->drawLine(QPointF(ml.rect.right() - 4.0, row.staffTop), QPointF(ml.rect.right() - 4.0, row.staffBottom));
+    }
+
+    const qreal staffMid = (row.staffTop + row.staffBottom) * 0.5;
+    if (measure.repeatOpen) {
+        const qreal rx = ml.rect.left();
+        painter->setPen(QPen(m_foregroundColor, 2.6));
+        painter->drawLine(QPointF(rx + 1.5, row.staffTop), QPointF(rx + 1.5, row.staffBottom));
+        painter->setPen(QPen(barPenColor, 1.1));
+        painter->drawLine(QPointF(rx + 5.5, row.staffTop), QPointF(rx + 5.5, row.staffBottom));
+        painter->setPen(Qt::NoPen);
+        painter->setBrush(m_foregroundColor);
+        painter->drawEllipse(QPointF(rx + 9.5, staffMid - kStringSpacing * 0.6), 2.1, 2.1);
+        painter->drawEllipse(QPointF(rx + 9.5, staffMid + kStringSpacing * 0.6), 2.1, 2.1);
+        painter->setBrush(Qt::NoBrush);
+    }
+
+    if (measure.repeatClose > 0) {
+        const qreal rx = ml.rect.right();
+        painter->setPen(QPen(m_foregroundColor, 2.6));
+        painter->drawLine(QPointF(rx - 1.5, row.staffTop), QPointF(rx - 1.5, row.staffBottom));
+        painter->setPen(QPen(barPenColor, 1.1));
+        painter->drawLine(QPointF(rx - 5.5, row.staffTop), QPointF(rx - 5.5, row.staffBottom));
+        painter->setPen(Qt::NoPen);
+        painter->setBrush(m_foregroundColor);
+        painter->drawEllipse(QPointF(rx - 9.5, staffMid - kStringSpacing * 0.6), 2.1, 2.1);
+        painter->drawEllipse(QPointF(rx - 9.5, staffMid + kStringSpacing * 0.6), 2.1, 2.1);
+        painter->setBrush(Qt::NoBrush);
+
+        if (measure.repeatClose >= 2) {
+            QFont repFont = painter->font();
+            repFont.setPixelSize(10);
+            repFont.setBold(true);
+            repFont.setItalic(false);
+            painter->setFont(repFont);
+            painter->setPen(m_mutedColor);
+            painter->drawText(QRectF(rx - 28.0, row.staffTop - 39.0, 26.0, 14.0),
+                              Qt::AlignRight | Qt::AlignVCenter,
+                              QStringLiteral("%1x").arg(measure.repeatClose));
+        }
     }
 
     QFont headerFont = painter->font();
     headerFont.setPixelSize(11);
     headerFont.setBold(false);
+    headerFont.setItalic(false);
     painter->setFont(headerFont);
     painter->setPen(m_mutedColor);
-    painter->drawText(QRectF(ml.rect.left() + 4.0, row.staffTop - 28.0, 36.0, 14.0),
+    painter->drawText(QRectF(ml.rect.left() + 4.0, row.staffTop - 39.0, 36.0, 14.0),
                       Qt::AlignLeft | Qt::AlignVCenter,
                       QString::number(ml.measureIndex + 1));
 
@@ -601,12 +679,13 @@ void TabCanvas::drawMeasure(QPainter *painter, const Track &track, const Measure
         QFont tempoFont = painter->font();
         tempoFont.setPixelSize(11);
         tempoFont.setBold(true);
+        tempoFont.setItalic(false);
         painter->setFont(tempoFont);
         painter->setPen(m_foregroundColor);
         const QString tempoText = QStringLiteral("♩=%1").arg(measure.tempo);
         const QFontMetricsF fm(tempoFont);
         const qreal tw = fm.horizontalAdvance(tempoText) + 6.0;
-        painter->drawText(QRectF(headerCursorX, row.staffTop - 29.0, tw, 15.0),
+        painter->drawText(QRectF(headerCursorX, row.staffTop - 40.0, tw, 15.0),
                           Qt::AlignLeft | Qt::AlignVCenter,
                           tempoText);
         headerCursorX += tw + 6.0;
@@ -639,10 +718,10 @@ void TabCanvas::drawMeasure(QPainter *painter, const Track &track, const Measure
         QFont tsFont = painter->font();
         tsFont.setPixelSize(15);
         tsFont.setBold(true);
+        tsFont.setItalic(false);
         painter->setFont(tsFont);
         painter->setPen(m_foregroundColor);
-        const qreal staffMid = (row.staffTop + row.staffBottom) * 0.5;
-        const qreal tsX = ml.rect.left() + 6.0;
+        const qreal tsX = ml.rect.left() + 6.0 + (measure.repeatOpen ? 10.0 : 0.0);
         painter->drawText(QRectF(tsX, staffMid - 18.0, kTimeSigWidth, 18.0),
                           Qt::AlignCenter,
                           QString::number(measure.timeSigNum));
@@ -663,47 +742,88 @@ void TabCanvas::drawMeasure(QPainter *painter, const Track &track, const Measure
         painter->drawLine(QPointF(px, row.staffTop - 6.0), QPointF(px, row.staffBottom + 6.0));
     }
 
-    int bi = 0;
-    while (bi < measure.beats.size() && bi < ml.beats.size()) {
-        if (!measure.beats[bi].palmMute) {
-            ++bi;
-            continue;
-        }
-        int endBi = bi;
-        while (endBi + 1 < measure.beats.size() && endBi + 1 < ml.beats.size() && measure.beats[endBi + 1].palmMute)
-            ++endBi;
-        const qreal x1 = ml.beats[bi].x - 6.0;
-        const qreal x2 = ml.beats[endBi].x + 8.0;
-        const qreal pmY = row.staffTop - 10.0;
+    const bool prevMeasureEndsPm = (ml.measureIndex > 0)
+        && !track.measures[ml.measureIndex - 1].beats.isEmpty()
+        && track.measures[ml.measureIndex - 1].beats.last().palmMute;
+    const bool nextMeasureStartsPm = (ml.measureIndex + 1 < track.measures.size())
+        && !track.measures[ml.measureIndex + 1].beats.isEmpty()
+        && track.measures[ml.measureIndex + 1].beats.first().palmMute;
 
-        QFont pmFont = painter->font();
-        pmFont.setPixelSize(9);
-        pmFont.setBold(true);
-        painter->setFont(pmFont);
-        painter->setPen(m_mutedColor);
-        painter->drawText(QRectF(x1, pmY - 7.0, 20.0, 12.0), Qt::AlignLeft | Qt::AlignVCenter, QStringLiteral("PM"));
+    const auto drawSpanner = [&](bool useLetRing, qreal spannerY, const QString &label, bool prevCont, bool nextCont) {
+        int bi = 0;
+        while (bi < measure.beats.size() && bi < ml.beats.size()) {
+            const bool active = useLetRing ? measure.beats[bi].letRing : measure.beats[bi].palmMute;
+            if (!active) {
+                ++bi;
+                continue;
+            }
+            int endBi = bi;
+            while (endBi + 1 < measure.beats.size() && endBi + 1 < ml.beats.size()
+                   && (useLetRing ? measure.beats[endBi + 1].letRing : measure.beats[endBi + 1].palmMute)) {
+                ++endBi;
+            }
+            const bool continuesFromPrev = (bi == 0 && prevCont);
+            const bool continuesToNext = (endBi == static_cast<int>(measure.beats.size()) - 1 && nextCont);
+            const qreal x1 = continuesFromPrev ? ml.rect.left() : (ml.beats[bi].x - 6.0);
+            const qreal x2 = continuesToNext ? ml.rect.right() : (ml.beats[endBi].x + 8.0);
 
-        if (x2 > x1 + 20.0) {
-            QPen dashPen(m_mutedColor, 1.0, Qt::DashLine);
-            painter->setPen(dashPen);
-            painter->drawLine(QPointF(x1 + 18.0, pmY - 1.0), QPointF(x2, pmY - 1.0));
-            painter->drawLine(QPointF(x2, pmY - 1.0), QPointF(x2, pmY + 3.0));
+            qreal dashStart = x1;
+            if (!continuesFromPrev) {
+                QFont spFont = painter->font();
+                spFont.setPixelSize(9);
+                spFont.setBold(true);
+                spFont.setItalic(useLetRing);
+                const QFontMetricsF spFm(spFont);
+                const qreal labelWidth = spFm.horizontalAdvance(label) + 4.0;
+                painter->setFont(spFont);
+                painter->setPen(m_mutedColor);
+                painter->drawText(QRectF(x1, spannerY - 7.0, labelWidth, 12.0),
+                                  Qt::AlignLeft | Qt::AlignVCenter,
+                                  label);
+                dashStart = x1 + labelWidth;
+            }
+
+            if (x2 > dashStart + 3.0) {
+                QPen dashPen(m_mutedColor, 1.0, Qt::DashLine);
+                painter->setPen(dashPen);
+                painter->drawLine(QPointF(dashStart, spannerY - 1.0), QPointF(x2, spannerY - 1.0));
+                if (!continuesToNext)
+                    painter->drawLine(QPointF(x2, spannerY - 1.0), QPointF(x2, spannerY + 3.0));
+            }
+            bi = endBi + 1;
         }
-        bi = endBi + 1;
-    }
+    };
+
+    const bool prevMeasureEndsLr = (ml.measureIndex > 0)
+        && !track.measures[ml.measureIndex - 1].beats.isEmpty()
+        && track.measures[ml.measureIndex - 1].beats.last().letRing;
+    const bool nextMeasureStartsLr = (ml.measureIndex + 1 < track.measures.size())
+        && !track.measures[ml.measureIndex + 1].beats.isEmpty()
+        && track.measures[ml.measureIndex + 1].beats.first().letRing;
+
+    drawSpanner(false, row.staffTop - 22.0, QStringLiteral("P.M."), prevMeasureEndsPm, nextMeasureStartsPm);
+    drawSpanner(true, row.staffTop - 22.0, QStringLiteral("let ring"), prevMeasureEndsLr, nextMeasureStartsLr);
 
     QFont fretFont = painter->font();
     fretFont.setPixelSize(12);
     fretFont.setBold(true);
+    fretFont.setItalic(false);
     const QFontMetricsF fretFm(fretFont);
+
+    QFont graceFont = painter->font();
+    graceFont.setPixelSize(9);
+    graceFont.setBold(true);
+    graceFont.setItalic(false);
 
     QFont techFont = painter->font();
     techFont.setPixelSize(9);
     techFont.setBold(true);
+    techFont.setItalic(false);
 
     for (int i = 0; i < measure.beats.size() && i < ml.beats.size(); ++i) {
         const Beat &beat = measure.beats[i];
         const qreal bx = ml.beats[i].x;
+        const qreal bw = ml.beats[i].width;
         const bool isActiveBeat = (playheadM == ml.measureIndex && playheadB == i);
 
         if (beat.rest || beat.notes.isEmpty()) {
@@ -711,30 +831,59 @@ void TabCanvas::drawMeasure(QPainter *painter, const Track &track, const Measure
             continue;
         }
 
+        bool beatHasVibrato = false;
+        bool beatHasTrill = false;
+        QString beatHarmonic;
+        int minStr = numStrings - 1;
+        int maxStr = 0;
+
         for (const Note &note : beat.notes) {
             const int s = std::clamp(note.string, 0, numStrings - 1);
+            minStr = std::min(minStr, s);
+            maxStr = std::max(maxStr, s);
+            if (note.vibrato)
+                beatHasVibrato = true;
+            if (note.trill)
+                beatHasTrill = true;
+            if (!note.harmonic.isEmpty() && beatHarmonic.isEmpty())
+                beatHarmonic = note.harmonic;
+
             const qreal sy = row.staffTop + s * kStringSpacing;
 
             QString text;
             if (track.isDrums) {
                 text = drumSymbolForNote(note);
+            } else if (note.dead) {
+                text = QStringLiteral("X");
+            } else if (note.harmonic == QLatin1String("N.H.")) {
+                text = QStringLiteral("<%1>").arg(note.fret);
+            } else if (note.ghost) {
+                text = QStringLiteral("(%1)").arg(note.fret);
             } else {
-                text = note.ghost
-                    ? QStringLiteral("(%1)").arg(note.fret)
-                    : QString::number(note.fret);
+                text = QString::number(note.fret);
             }
 
-            const qreal tw = std::max<qreal>(12.0, fretFm.horizontalAdvance(text) + 5.0);
-            const QRectF haloRect(bx - tw * 0.5, sy - 7.5, tw, 15.0);
+            const QFont &useFont = note.grace ? graceFont : fretFont;
+            const QFontMetricsF useFm(useFont);
+            const qreal tw = std::max<qreal>(note.grace ? 10.0 : 12.0, useFm.horizontalAdvance(text) + 5.0);
+            const qreal drawX = note.grace ? (bx - 4.0) : bx;
+            const QRectF haloRect(drawX - tw * 0.5, sy - 7.5, tw, 15.0);
             painter->fillRect(haloRect, m_backgroundColor);
 
-            painter->setFont(fretFont);
+            painter->setFont(useFont);
             painter->setPen(isActiveBeat ? m_accentColor : m_foregroundColor);
             painter->drawText(haloRect, Qt::AlignCenter, text);
 
             const bool hasNextBeat = (i + 1 < measure.beats.size() && i + 1 < ml.beats.size());
-            const Note *nextSameString = hasNextBeat ? findNoteOnString(measure.beats[i + 1], s) : nullptr;
-            const qreal nextX = hasNextBeat ? ml.beats[i + 1].x : (bx + 18.0);
+            const Note *nextSameString = nullptr;
+            qreal nextX = bx + 18.0;
+            if (hasNextBeat) {
+                nextSameString = findNoteOnString(measure.beats[i + 1], s);
+                nextX = ml.beats[i + 1].x;
+            } else if (ml.measureIndex + 1 < track.measures.size() && !track.measures[ml.measureIndex + 1].beats.isEmpty()) {
+                nextSameString = findNoteOnString(track.measures[ml.measureIndex + 1].beats.first(), s);
+                nextX = ml.rect.right() - 2.0;
+            }
 
             if (note.hammerOn && nextSameString) {
                 const qreal midX = (bx + nextX) * 0.5;
@@ -751,46 +900,111 @@ void TabCanvas::drawMeasure(QPainter *painter, const Track &track, const Measure
                 painter->drawText(QRectF(midX - 6.0, sy - 23.0, 12.0, 10.0), Qt::AlignCenter, hp);
             }
 
-            if (note.slide) {
-                const qreal xStart = bx + tw * 0.5 + 1.0;
-                const qreal xEnd = nextSameString ? (nextX - 7.0) : (xStart + 9.0);
-                const bool descending = nextSameString && nextSameString->fret < note.fret;
-                painter->setPen(QPen(m_mutedColor, 1.2));
-                if (descending)
-                    painter->drawLine(QPointF(xStart, sy - 4.0), QPointF(xEnd, sy + 4.0));
-                else
-                    painter->drawLine(QPointF(xStart, sy + 4.0), QPointF(xEnd, sy - 4.0));
+            const int st = note.slideType != 0 ? note.slideType : (note.slide ? 1 : 0);
+            if (st != 0) {
+                painter->setPen(QPen(m_mutedColor, 1.25));
+                if (st == 3) {
+                    const qreal xEnd = drawX - tw * 0.5 - 1.0;
+                    painter->drawLine(QPointF(xEnd - 8.0, sy + 4.5), QPointF(xEnd, sy - 3.5));
+                } else if (st == 4) {
+                    const qreal xEnd = drawX - tw * 0.5 - 1.0;
+                    painter->drawLine(QPointF(xEnd - 8.0, sy - 4.5), QPointF(xEnd, sy + 3.5));
+                } else if (st == 5) {
+                    const qreal xStart = drawX + tw * 0.5 + 1.0;
+                    painter->drawLine(QPointF(xStart, sy - 3.5), QPointF(xStart + 8.0, sy + 4.5));
+                } else if (st == 6) {
+                    const qreal xStart = drawX + tw * 0.5 + 1.0;
+                    painter->drawLine(QPointF(xStart, sy + 4.5), QPointF(xStart + 8.0, sy - 3.5));
+                } else {
+                    const qreal xStart = drawX + tw * 0.5 + 1.0;
+                    const qreal xEnd = nextSameString ? (nextX - 7.0) : (xStart + 9.0);
+                    const bool descending = nextSameString && nextSameString->fret < note.fret;
+                    if (descending)
+                        painter->drawLine(QPointF(xStart, sy - 4.0), QPointF(xEnd, sy + 4.0));
+                    else
+                        painter->drawLine(QPointF(xStart, sy + 4.0), QPointF(xEnd, sy - 4.0));
+                    if (st == 2 && nextSameString) {
+                        const qreal midX = (bx + nextX) * 0.5;
+                        QPainterPath slur;
+                        slur.moveTo(bx + 3.0, sy - 7.0);
+                        slur.quadTo(midX, sy - 15.0, nextX - 3.0, sy - 7.0);
+                        painter->setPen(QPen(m_mutedColor, 1.0));
+                        painter->drawPath(slur);
+                    }
+                }
             }
 
             if (note.bend) {
-                const qreal bendX = bx + tw * 0.5 + 2.0;
+                const qreal bendX = drawX + tw * 0.5 + 2.0;
+                const qreal bendTopY = sy - 11.0;
                 QPainterPath bendPath;
                 bendPath.moveTo(bendX, sy + 2.0);
-                bendPath.quadTo(bendX + 5.0, sy + 1.0, bendX + 5.0, sy - 7.0);
-                painter->setPen(QPen(m_accentColor, 1.1));
+                bendPath.quadTo(bendX + 6.0, sy + 1.0, bendX + 6.0, bendTopY);
+                painter->setPen(QPen(m_accentColor, 1.15));
                 painter->drawPath(bendPath);
-                painter->drawLine(QPointF(bendX + 3.0, sy - 5.0), QPointF(bendX + 5.0, sy - 7.0));
-                painter->drawLine(QPointF(bendX + 7.0, sy - 5.0), QPointF(bendX + 5.0, sy - 7.0));
+                painter->drawLine(QPointF(bendX + 3.5, bendTopY + 3.0), QPointF(bendX + 6.0, bendTopY));
+                painter->drawLine(QPointF(bendX + 8.5, bendTopY + 3.0), QPointF(bendX + 6.0, bendTopY));
 
                 painter->setFont(techFont);
-                painter->drawText(QRectF(bendX + 2.0, sy - 16.0, 10.0, 10.0), Qt::AlignCenter, QStringLiteral("b"));
+                painter->drawText(QRectF(bendX - 4.0, bendTopY - 10.0, 24.0, 10.0),
+                                  Qt::AlignCenter,
+                                  bendLabelForValue(note.bendValue));
             }
 
-            if (note.vibrato) {
-                painter->setFont(techFont);
-                painter->setPen(m_mutedColor);
-                painter->drawText(QRectF(bx - 6.0, sy - 16.0, 12.0, 10.0), Qt::AlignCenter, QStringLiteral("~"));
+            if (note.tie) {
+                if (i > 0) {
+                    const qreal prevX = ml.beats[i - 1].x;
+                    const qreal midX = (prevX + bx) * 0.5;
+                    QPainterPath tieArc;
+                    tieArc.moveTo(prevX + 4.0, sy + 6.0);
+                    tieArc.quadTo(midX, sy + 13.0, bx - 4.0, sy + 6.0);
+                    painter->setPen(QPen(m_mutedColor, 1.1));
+                    painter->drawPath(tieArc);
+                } else if (ml.measureIndex > 0) {
+                    const qreal startX = ml.rect.left() + 2.0;
+                    const qreal midX = (startX + bx) * 0.5;
+                    QPainterPath tieArc;
+                    tieArc.moveTo(startX, sy + 6.0);
+                    tieArc.quadTo(midX, sy + 12.0, bx - 4.0, sy + 6.0);
+                    painter->setPen(QPen(m_mutedColor, 1.1));
+                    painter->drawPath(tieArc);
+                }
             }
+        }
 
-            if (note.tie && i > 0) {
-                const qreal prevX = ml.beats[i - 1].x;
-                const qreal midX = (prevX + bx) * 0.5;
-                QPainterPath tieArc;
-                tieArc.moveTo(prevX + 4.0, sy + 6.0);
-                tieArc.quadTo(midX, sy + 13.0, bx - 4.0, sy + 6.0);
-                painter->setPen(QPen(m_mutedColor, 1.1));
-                painter->drawPath(tieArc);
+        if (beat.brush != 0 && beat.notes.size() >= 2 && minStr < maxStr) {
+            const qreal ax = bx - 10.0;
+            const qreal yTop = row.staffTop + minStr * kStringSpacing - 3.0;
+            const qreal yBot = row.staffTop + maxStr * kStringSpacing + 3.0;
+            painter->setPen(QPen(m_mutedColor, 1.1));
+            painter->drawLine(QPointF(ax, yTop), QPointF(ax, yBot));
+            if (beat.brush == 1) {
+                painter->drawLine(QPointF(ax - 2.5, yBot - 3.5), QPointF(ax, yBot));
+                painter->drawLine(QPointF(ax + 2.5, yBot - 3.5), QPointF(ax, yBot));
+            } else {
+                painter->drawLine(QPointF(ax - 2.5, yTop + 3.5), QPointF(ax, yTop));
+                painter->drawLine(QPointF(ax + 2.5, yTop + 3.5), QPointF(ax, yTop));
             }
+        }
+
+        const qreal topMarkY = row.staffTop - 12.0;
+        if (beatHasVibrato) {
+            drawVibratoWave(painter, bx - 7.0, bx + std::min<qreal>(bw * 0.55, 22.0), topMarkY, m_accentColor);
+        } else if (beatHasTrill) {
+            painter->setFont(techFont);
+            painter->setPen(m_accentColor);
+            painter->drawText(QRectF(bx - 8.0, topMarkY - 6.0, 16.0, 11.0), Qt::AlignCenter, QStringLiteral("tr"));
+        } else if (!beatHarmonic.isEmpty()) {
+            painter->setFont(techFont);
+            painter->setPen(m_mutedColor);
+            painter->drawText(QRectF(bx - 12.0, topMarkY - 6.0, 24.0, 11.0), Qt::AlignCenter, beatHarmonic);
+        } else if (beat.tap || beat.slap || beat.pop) {
+            painter->setFont(techFont);
+            painter->setPen(m_accentColor);
+            const QString lbl = beat.tap
+                ? QStringLiteral("T")
+                : (beat.slap ? QStringLiteral("S") : QStringLiteral("P"));
+            painter->drawText(QRectF(bx - 8.0, topMarkY - 6.0, 16.0, 11.0), Qt::AlignCenter, lbl);
         }
     }
 
@@ -841,6 +1055,58 @@ void TabCanvas::drawRhythm(QPainter *painter, const Measure &measure, const Meas
             painter->setBrush(stemColor);
             painter->drawEllipse(QPointF(x + 4.5, stemBottom - 2.0), 1.6, 1.6);
             painter->setBrush(Qt::NoBrush);
+        }
+
+        if (b.tremoloPicking) {
+            painter->setPen(QPen(stemColor, 1.4));
+            for (int t = 0; t < 3; ++t) {
+                const qreal ty = top + 4.0 + t * 3.5;
+                painter->drawLine(QPointF(x - 4.0, ty + 2.0), QPointF(x + 4.0, ty - 2.0));
+            }
+            painter->setPen(QPen(stemColor, 1.2));
+        }
+
+        bool hasStaccato = false;
+        int maxAccent = 0;
+        for (const Note &note : b.notes) {
+            if (note.staccato)
+                hasStaccato = true;
+            maxAccent = std::max(maxAccent, note.accent);
+        }
+
+        qreal markY = stemBottom + 7.0;
+        if (hasStaccato) {
+            painter->setBrush(m_foregroundColor);
+            painter->setPen(Qt::NoPen);
+            painter->drawEllipse(QPointF(x, markY - 1.5), 1.6, 1.6);
+            painter->setBrush(Qt::NoBrush);
+            painter->setPen(QPen(stemColor, 1.2));
+            markY += 7.0;
+        }
+
+        if (maxAccent > 0) {
+            QFont accFont = painter->font();
+            accFont.setPixelSize(11);
+            accFont.setBold(true);
+            painter->setFont(accFont);
+            painter->setPen(m_foregroundColor);
+            painter->drawText(QRectF(x - 6.0, markY - 5.0, 12.0, 11.0),
+                              Qt::AlignCenter,
+                              maxAccent == 2 ? QStringLiteral("^") : QStringLiteral(">"));
+            painter->setPen(QPen(stemColor, 1.2));
+            markY += 8.0;
+        }
+
+        if (b.pickStroke != 0) {
+            QFont pickFont = painter->font();
+            pickFont.setPixelSize(10);
+            pickFont.setBold(true);
+            painter->setFont(pickFont);
+            painter->setPen(m_mutedColor);
+            painter->drawText(QRectF(x - 6.0, markY - 5.0, 12.0, 11.0),
+                              Qt::AlignCenter,
+                              b.pickStroke == 1 ? QStringLiteral("⊓") : QStringLiteral("∨"));
+            painter->setPen(QPen(stemColor, 1.2));
         }
     }
 

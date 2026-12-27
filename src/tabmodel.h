@@ -8,11 +8,19 @@ struct Note {
     int string = 0;
     int fret = 0;
     bool tie = false;
+    bool dead = false;
     bool ghost = false;
     bool hammerOn = false;
     bool slide = false;
+    int slideType = 0;
     bool bend = false;
+    int bendValue = 0;
     bool vibrato = false;
+    bool staccato = false;
+    bool trill = false;
+    bool grace = false;
+    int accent = 0;
+    QString harmonic;
 
     bool operator==(const Note &) const = default;
     QJsonObject toJson() const;
@@ -25,6 +33,13 @@ struct Beat {
     int tuplet = 0;
     bool rest = false;
     bool palmMute = false;
+    bool letRing = false;
+    bool tremoloPicking = false;
+    bool tap = false;
+    bool slap = false;
+    bool pop = false;
+    int pickStroke = 0;
+    int brush = 0;
     QVector<Note> notes;
 
     bool operator==(const Beat &) const = default;
@@ -37,6 +52,8 @@ struct Measure {
     int timeSigNum = 4;
     int timeSigDen = 4;
     QString marker;
+    bool repeatOpen = false;
+    int repeatClose = 0;
     QVector<Beat> beats;
 
     bool operator==(const Measure &) const = default;

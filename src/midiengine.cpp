@@ -667,7 +667,15 @@ void MidiWorker::rebuildTimeline() {
 
                 for (const Note &note : beat.notes) {
                     const double effectiveDur = qMax(0.05, beatEnd - beatStart);
-                    const double gate = beat.palmMute ? 0.55 : 0.95;
+                    double gate = 0.95;
+                    if (note.dead)
+                        gate = 0.25;
+                    else if (note.staccato)
+                        gate = 0.45;
+                    else if (beat.palmMute)
+                        gate = 0.55;
+                    else if (beat.letRing)
+                        gate = 1.6;
 
                     if (note.tie && lastNoteIndexByString.contains(note.string)) {
                         const int prevIdx = lastNoteIndexByString.value(note.string);
@@ -689,12 +697,18 @@ void MidiWorker::rebuildTimeline() {
                     }
 
                     int velocity = 96;
-                    if (note.ghost)
+                    if (note.dead)
+                        velocity = 60;
+                    else if (note.ghost)
                         velocity = 52;
                     else if (beat.palmMute)
                         velocity = 78;
                     else if (note.hammerOn || note.slide)
                         velocity = 84;
+                    if (note.accent == 2)
+                        velocity = qMin(127, velocity + 24);
+                    else if (note.accent == 1)
+                        velocity = qMin(127, velocity + 14);
 
                     const int noteIdx = static_cast<int>(m_notes.size());
                     m_notes.append(ScheduledNote{

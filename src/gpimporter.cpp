@@ -303,6 +303,8 @@ struct GpMeasureHeader {
     int timeSigNum = 4;
     int timeSigDen = 4;
     QString marker;
+    bool repeatOpen = false;
+    int repeatClose = 0;
 };
 
 int parseGpVersion(const QString &header) {
@@ -313,15 +315,54 @@ int parseGpVersion(const QString &header) {
     return match.captured(1).toInt() * 100 + match.captured(2).toInt();
 }
 
-void skipGpBend(GpBinaryReader &r) {
+int readGpBend(GpBinaryReader &r) {
     r.readInt8();
-    r.readInt32();
+    const qint32 bendVal = r.readInt32();
     const qint32 points = r.readInt32();
     if (points < 0 || points > 1000) {
         r.fail();
-        return;
+        return 100;
     }
     r.skip(static_cast<qsizetype>(points) * 9);
+    return bendVal > 0 ? std::clamp<int>(bendVal, 25, 300) : 100;
+}
+
+int mapGpSlideFlags(int raw, bool isBitmask) {
+    if (isBitmask) {
+        if (raw & 0x02)
+            return 2;
+        if (raw & 0x01)
+            return 1;
+        if (raw & 0x10)
+            return 3;
+        if (raw & 0x20)
+            return 4;
+        if (raw & 0x04)
+            return 5;
+        if (raw & 0x08)
+            return 6;
+        return 0;
+    }
+    switch (raw) {
+    case 1: return 1;
+    case 2: return 2;
+    case -1: return 3;
+    case -2: return 4;
+    case 3: return 5;
+    case 4: return 6;
+    default: return 0;
+    }
+}
+
+QString mapGpHarmonicType(int harmonicType) {
+    switch (harmonicType) {
+    case 1: return QStringLiteral("N.H.");
+    case 2: return QStringLiteral("A.H.");
+    case 3: return QStringLiteral("T.H.");
+    case 4: return QStringLiteral("P.H.");
+    case 5: return QStringLiteral("S.H.");
+    default: return {};
+    }
 }
 
 void skipGpChord(GpBinaryReader &r, int version) {
@@ -345,7 +386,7 @@ void skipGpChord(GpBinaryReader &r, int version) {
     }
 }
 
-void readGpBeatEffects(GpBinaryReader &r, int version, bool &beatVibrato) {
+void readGpBeatEffects(GpBinaryReader &r, int version, Beat &beat, bool &beatVibrato) {
     const quint8 flags1 = r.readUInt8();
     const quint8 flags2 = (version >= 400) ? r.readUInt8() : 0;
 
@@ -353,19 +394,36 @@ void readGpBeatEffects(GpBinaryReader &r, int version, bool &beatVibrato) {
         beatVibrato = true;
 
     if (flags1 & 0x20) {
-        r.readUInt8();
+        const quint8 tsp = r.readUInt8();
+        if (tsp == 1)
+            beat.tap = true;
+        else if (tsp == 2)
+            beat.slap = true;
+        else if (tsp == 3)
+            beat.pop = true;
         if (version < 400)
             r.readInt32();
     }
 
     if (flags2 & 0x04)
-        skipGpBend(r);
+        readGpBend(r);
 
-    if (flags1 & 0x40)
-        r.skip(2);
+    if (flags1 & 0x40) {
+        const quint8 down = r.readUInt8();
+        const quint8 up = r.readUInt8();
+        if (down > 0)
+            beat.brush = 1;
+        else if (up > 0)
+            beat.brush = 2;
+    }
 
-    if (flags2 & 0x02)
-        r.readInt8();
+    if (flags2 & 0x02) {
+        const qint8 pick = r.readInt8();
+        if (pick == 2)
+            beat.pickStroke = 1;
+        else if (pick == 1)
+            beat.pickStroke = 2;
+    }
 }
 
 void readGpMixTableChange(GpBinaryReader &r, int version, int &currentTempo) {
@@ -420,29 +478,35 @@ void readGpMixTableChange(GpBinaryReader &r, int version, int &currentTempo) {
     }
 }
 
-void readGpNoteEffects(GpBinaryReader &r, int version, Note &note, bool &beatPalmMute) {
+void readGpNoteEffects(GpBinaryReader &r, int version, Note &note, Beat &beat) {
     const quint8 flags1 = r.readUInt8();
     const quint8 flags2 = (version >= 400) ? r.readUInt8() : 0;
 
     if (flags1 & 0x01) {
-        skipGpBend(r);
         note.bend = true;
+        note.bendValue = readGpBend(r);
     }
 
     if (flags1 & 0x10) {
         r.skip(version >= 500 ? 5 : 4);
+        note.grace = true;
     }
 
-    if (flags2 & 0x04)
+    if (flags2 & 0x04) {
         r.readInt8();
+        beat.tremoloPicking = true;
+    }
 
     if (flags2 & 0x08) {
-        r.readInt8();
+        const qint8 slideVal = r.readInt8();
+        const int st = mapGpSlideFlags(slideVal, version >= 500);
+        note.slideType = st != 0 ? st : 1;
         note.slide = true;
     }
 
     if (flags2 & 0x10) {
         const qint8 harmonicType = r.readInt8();
+        note.harmonic = mapGpHarmonicType(harmonicType);
         if (version >= 500) {
             if (harmonicType == 2)
                 r.skip(3);
@@ -451,25 +515,37 @@ void readGpNoteEffects(GpBinaryReader &r, int version, Note &note, bool &beatPal
         }
     }
 
-    if (flags2 & 0x20)
+    if (flags2 & 0x20) {
         r.skip(2);
+        note.trill = true;
+    }
 
     if (flags1 & 0x02)
         note.hammerOn = true;
-    if (version < 400 && (flags1 & 0x04))
+    if (flags1 & 0x08)
+        beat.letRing = true;
+    if (version < 400 && (flags1 & 0x04)) {
         note.slide = true;
+        note.slideType = 1;
+    }
+    if (flags2 & 0x01)
+        note.staccato = true;
     if (flags2 & 0x02)
-        beatPalmMute = true;
+        beat.palmMute = true;
     if (flags2 & 0x40)
         note.vibrato = true;
 }
 
-Note readGpNote(GpBinaryReader &r, int version, int stringIndex, bool isDrums, bool &beatPalmMute) {
+Note readGpNote(GpBinaryReader &r, int version, int stringIndex, bool isDrums, Beat &beat) {
     Note note;
     note.string = stringIndex;
 
     const quint8 flags = r.readUInt8();
     note.ghost = (flags & 0x04) != 0;
+    if (flags & 0x40)
+        note.accent = 1;
+    if (version >= 500 && (flags & 0x02))
+        note.accent = 2;
 
     quint8 noteType = 1;
     if (flags & 0x20)
@@ -495,12 +571,12 @@ Note readGpNote(GpBinaryReader &r, int version, int stringIndex, bool isDrums, b
         r.readUInt8();
 
     if (flags & 0x08)
-        readGpNoteEffects(r, version, note, beatPalmMute);
+        readGpNoteEffects(r, version, note, beat);
 
     if (noteType == 2)
         note.tie = true;
     else if (noteType == 3)
-        note.ghost = true;
+        note.dead = true;
 
     if (isDrums) {
         const int midi = std::clamp<int>(fret, 0, 127);
@@ -547,7 +623,7 @@ QVector<Beat> readGpVoice(GpBinaryReader &r, int version, int stringCount, bool 
 
         bool beatVibrato = false;
         if (flags & 0x08)
-            readGpBeatEffects(r, version, beatVibrato);
+            readGpBeatEffects(r, version, beat, beatVibrato);
 
         if (flags & 0x10)
             readGpMixTableChange(r, version, currentTempo);
@@ -557,13 +633,13 @@ QVector<Beat> readGpVoice(GpBinaryReader &r, int version, int stringCount, bool 
             if ((stringFlags & (1u << s)) != 0) {
                 const int stringIndex = 6 - s;
                 if (stringIndex < stringCount) {
-                    Note note = readGpNote(r, version, stringIndex, isDrums, beat.palmMute);
+                    Note note = readGpNote(r, version, stringIndex, isDrums, beat);
                     if (beatVibrato)
                         note.vibrato = true;
                     beat.notes.append(note);
                 } else {
-                    bool unusedPalmMute = false;
-                    readGpNote(r, version, 0, isDrums, unusedPalmMute);
+                    Beat unusedBeat;
+                    readGpNote(r, version, 0, isDrums, unusedBeat);
                 }
             }
         }
@@ -699,8 +775,10 @@ std::optional<TabDocument> parseGpBinary(const QByteArray &data, const QString &
             h.timeSigDen = sanitizeTimeSigDen(r.readInt8());
             lastDen = h.timeSigDen;
         }
+        if (flags & 0x04)
+            h.repeatOpen = true;
         if (flags & 0x08)
-            r.readInt8();
+            h.repeatClose = std::clamp<int>(r.readInt8(), 1, 99);
 
         if (version >= 500) {
             if (flags & 0x20) {
@@ -805,6 +883,8 @@ std::optional<TabDocument> parseGpBinary(const QByteArray &data, const QString &
             measure.timeSigNum = header.timeSigNum;
             measure.timeSigDen = header.timeSigDen;
             measure.marker = header.marker;
+            measure.repeatOpen = header.repeatOpen;
+            measure.repeatClose = header.repeatClose;
 
             const bool isDrums = doc.tracks[t].isDrums;
             const int stringCount = trackStringCounts[t];
@@ -926,6 +1006,8 @@ struct GpifMasterBar {
     int timeSigNum = 4;
     int timeSigDen = 4;
     QString marker;
+    bool repeatOpen = false;
+    int repeatClose = 0;
     QStringList barIds;
 };
 
@@ -933,7 +1015,14 @@ struct GpifBeat {
     QString rhythmId;
     QStringList noteIds;
     bool palmMute = false;
+    bool letRing = false;
+    bool tremoloPicking = false;
     bool vibrato = false;
+    bool grace = false;
+    bool slap = false;
+    bool pop = false;
+    int pickStroke = 0;
+    int brush = 0;
 };
 
 struct GpifNote {
@@ -943,12 +1032,21 @@ struct GpifNote {
     int drumElement = -1;
     int drumVariation = 0;
     bool tie = false;
+    bool dead = false;
     bool ghost = false;
     bool hammerOn = false;
     bool slide = false;
+    int slideType = 0;
     bool bend = false;
+    int bendValue = 0;
     bool vibrato = false;
     bool palmMute = false;
+    bool letRing = false;
+    bool staccato = false;
+    bool trill = false;
+    bool tap = false;
+    int accent = 0;
+    QString harmonic;
 };
 
 struct GpifRhythm {
@@ -1151,6 +1249,12 @@ std::optional<TabDocument> parseGpifXml(const QByteArray &xmlBytes, const QStrin
                                 else
                                     xml.skipCurrentElement();
                             }
+                        } else if (xml.name() == QLatin1String("Repeat")) {
+                            if (xml.attributes().value(QStringLiteral("start")) == QLatin1String("true"))
+                                mb.repeatOpen = true;
+                            if (xml.attributes().value(QStringLiteral("end")) == QLatin1String("true"))
+                                mb.repeatClose = std::max(1, xml.attributes().value(QStringLiteral("count")).toInt());
+                            xml.skipCurrentElement();
                         } else if (xml.name() == QLatin1String("Bars")) {
                             mb.barIds = xml.readElementText().split(
                                 QRegularExpression(QStringLiteral(R"(\s+)")), Qt::SkipEmptyParts);
@@ -1214,14 +1318,55 @@ std::optional<TabDocument> parseGpifXml(const QByteArray &xmlBytes, const QStrin
                         } else if (xml.name() == QLatin1String("Vibrato")) {
                             beat.vibrato = true;
                             xml.skipCurrentElement();
+                        } else if (xml.name() == QLatin1String("Tremolo")) {
+                            beat.tremoloPicking = true;
+                            xml.skipCurrentElement();
+                        } else if (xml.name() == QLatin1String("GraceNotes")) {
+                            beat.grace = true;
+                            xml.skipCurrentElement();
                         } else if (xml.name() == QLatin1String("Properties")) {
                             while (xml.readNextStartElement()) {
                                 if (xml.name() == QLatin1String("Property")) {
                                     const QString propName = xml.attributes().value(QStringLiteral("name")).toString();
-                                    if (propName == QLatin1String("PalmMuted"))
+                                    if (propName == QLatin1String("PalmMuted")) {
                                         beat.palmMute = true;
+                                        xml.skipCurrentElement();
+                                    } else if (propName == QLatin1String("Slapped")) {
+                                        beat.slap = true;
+                                        xml.skipCurrentElement();
+                                    } else if (propName == QLatin1String("Popped")) {
+                                        beat.pop = true;
+                                        xml.skipCurrentElement();
+                                    } else if (propName == QLatin1String("Brush")) {
+                                        while (xml.readNextStartElement()) {
+                                            if (xml.name() == QLatin1String("Direction")) {
+                                                const QString dir = xml.readElementText().trimmed();
+                                                if (dir == QLatin1String("Down"))
+                                                    beat.brush = 1;
+                                                else if (dir == QLatin1String("Up"))
+                                                    beat.brush = 2;
+                                            } else {
+                                                xml.skipCurrentElement();
+                                            }
+                                        }
+                                    } else if (propName == QLatin1String("PickStroke")) {
+                                        while (xml.readNextStartElement()) {
+                                            if (xml.name() == QLatin1String("Direction")) {
+                                                const QString dir = xml.readElementText().trimmed();
+                                                if (dir == QLatin1String("Down"))
+                                                    beat.pickStroke = 1;
+                                                else if (dir == QLatin1String("Up"))
+                                                    beat.pickStroke = 2;
+                                            } else {
+                                                xml.skipCurrentElement();
+                                            }
+                                        }
+                                    } else {
+                                        xml.skipCurrentElement();
+                                    }
+                                } else {
+                                    xml.skipCurrentElement();
                                 }
-                                xml.skipCurrentElement();
                             }
                         } else {
                             xml.skipCurrentElement();
@@ -1248,6 +1393,20 @@ std::optional<TabDocument> parseGpifXml(const QByteArray &xmlBytes, const QStrin
                         } else if (xml.name() == QLatin1String("Vibrato")) {
                             note.vibrato = true;
                             xml.skipCurrentElement();
+                        } else if (xml.name() == QLatin1String("LetRing")) {
+                            note.letRing = true;
+                            xml.skipCurrentElement();
+                        } else if (xml.name() == QLatin1String("Trill")) {
+                            note.trill = true;
+                            xml.skipCurrentElement();
+                        } else if (xml.name() == QLatin1String("Accent")) {
+                            const int acc = xml.readElementText().trimmed().toInt();
+                            if (acc & 1)
+                                note.staccato = true;
+                            if (acc & 4)
+                                note.accent = 2;
+                            else if (acc & 8)
+                                note.accent = 1;
                         } else if (xml.name() == QLatin1String("Properties")) {
                             while (xml.readNextStartElement()) {
                                 if (xml.name() == QLatin1String("Property")) {
@@ -1295,13 +1454,55 @@ std::optional<TabDocument> parseGpifXml(const QByteArray &xmlBytes, const QStrin
                                         xml.skipCurrentElement();
                                     } else if (propName == QLatin1String("Slide")) {
                                         note.slide = true;
-                                        xml.skipCurrentElement();
+                                        note.slideType = 1;
+                                        while (xml.readNextStartElement()) {
+                                            if (xml.name() == QLatin1String("Flags")) {
+                                                const int st = mapGpSlideFlags(xml.readElementText().trimmed().toInt(), true);
+                                                if (st != 0)
+                                                    note.slideType = st;
+                                            } else {
+                                                xml.skipCurrentElement();
+                                            }
+                                        }
                                     } else if (propName == QLatin1String("Bended")) {
                                         note.bend = true;
+                                        if (note.bendValue == 0)
+                                            note.bendValue = 100;
                                         xml.skipCurrentElement();
+                                    } else if (propName == QLatin1String("BendDestinationValue")) {
+                                        while (xml.readNextStartElement()) {
+                                            if (xml.name() == QLatin1String("Float")) {
+                                                const int bv = static_cast<int>(std::lround(xml.readElementText().trimmed().toDouble()));
+                                                if (bv > 0)
+                                                    note.bendValue = std::clamp(bv, 25, 300);
+                                            } else {
+                                                xml.skipCurrentElement();
+                                            }
+                                        }
                                     } else if (propName == QLatin1String("Muted")) {
-                                        note.ghost = true;
+                                        note.dead = true;
                                         xml.skipCurrentElement();
+                                    } else if (propName == QLatin1String("Tapped")) {
+                                        note.tap = true;
+                                        xml.skipCurrentElement();
+                                    } else if (propName == QLatin1String("HarmonicType")) {
+                                        while (xml.readNextStartElement()) {
+                                            if (xml.name() == QLatin1String("HType")) {
+                                                const QString ht = xml.readElementText().trimmed();
+                                                if (ht == QLatin1String("Natural"))
+                                                    note.harmonic = QStringLiteral("N.H.");
+                                                else if (ht == QLatin1String("Artificial"))
+                                                    note.harmonic = QStringLiteral("A.H.");
+                                                else if (ht == QLatin1String("Pinch"))
+                                                    note.harmonic = QStringLiteral("P.H.");
+                                                else if (ht == QLatin1String("Tap"))
+                                                    note.harmonic = QStringLiteral("T.H.");
+                                                else if (ht == QLatin1String("Semi"))
+                                                    note.harmonic = QStringLiteral("S.H.");
+                                            } else {
+                                                xml.skipCurrentElement();
+                                            }
+                                        }
                                     } else {
                                         xml.skipCurrentElement();
                                     }
@@ -1386,6 +1587,8 @@ std::optional<TabDocument> parseGpifXml(const QByteArray &xmlBytes, const QStrin
             measure.timeSigNum = mb.timeSigNum;
             measure.timeSigDen = mb.timeSigDen;
             measure.marker = mb.marker;
+            measure.repeatOpen = mb.repeatOpen;
+            measure.repeatClose = mb.repeatClose;
 
             if (tIdx < mb.barIds.size()) {
                 const QStringList voices = barVoices.value(mb.barIds[tIdx]);
@@ -1406,6 +1609,12 @@ std::optional<TabDocument> parseGpifXml(const QByteArray &xmlBytes, const QStrin
                     beat.dotted = rhythm.dotted;
                     beat.tuplet = rhythm.tuplet;
                     beat.palmMute = srcBeat.palmMute;
+                    beat.letRing = srcBeat.letRing;
+                    beat.tremoloPicking = srcBeat.tremoloPicking;
+                    beat.slap = srcBeat.slap;
+                    beat.pop = srcBeat.pop;
+                    beat.pickStroke = srcBeat.pickStroke;
+                    beat.brush = srcBeat.brush;
 
                     for (const QString &nid : srcBeat.noteIds) {
                         if (!notesById.contains(nid))
@@ -1413,13 +1622,25 @@ std::optional<TabDocument> parseGpifXml(const QByteArray &xmlBytes, const QStrin
                         const GpifNote srcNote = notesById.value(nid);
                         Note note;
                         note.tie = srcNote.tie;
+                        note.dead = srcNote.dead;
                         note.ghost = srcNote.ghost;
                         note.hammerOn = srcNote.hammerOn;
                         note.slide = srcNote.slide;
+                        note.slideType = srcNote.slideType;
                         note.bend = srcNote.bend;
+                        note.bendValue = srcNote.bendValue;
                         note.vibrato = srcNote.vibrato || srcBeat.vibrato;
+                        note.staccato = srcNote.staccato;
+                        note.trill = srcNote.trill;
+                        note.grace = srcBeat.grace;
+                        note.accent = srcNote.accent;
+                        note.harmonic = srcNote.harmonic;
                         if (srcNote.palmMute)
                             beat.palmMute = true;
+                        if (srcNote.letRing)
+                            beat.letRing = true;
+                        if (srcNote.tap)
+                            beat.tap = true;
 
                         if (track.isDrums) {
                             int midi = srcNote.midi;
