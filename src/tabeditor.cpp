@@ -750,9 +750,18 @@ bool TabEditor::updateProperties(TabDocument &doc,
 
     if (!track.measures.isEmpty()) {
         const int safeMeasure = std::clamp(measureIndex, 0, static_cast<int>(track.measures.size()) - 1);
+        const int oldTempo = track.measures[safeMeasure].tempo;
+        int tempoSpanEnd = safeMeasure;
+        if (safeTempo != oldTempo) {
+            while (tempoSpanEnd + 1 < track.measures.size()
+                   && track.measures[tempoSpanEnd + 1].tempo == oldTempo) {
+                ++tempoSpanEnd;
+            }
+        }
         for (Track &t : nextDoc.tracks) {
+            for (int m = safeMeasure; m <= tempoSpanEnd && m < t.measures.size(); ++m)
+                t.measures[m].tempo = safeTempo;
             if (safeMeasure < t.measures.size()) {
-                t.measures[safeMeasure].tempo = safeTempo;
                 t.measures[safeMeasure].timeSigNum = safeNum;
                 t.measures[safeMeasure].timeSigDen = safeDen;
             }

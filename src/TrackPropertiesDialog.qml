@@ -99,6 +99,18 @@ Dialog {
         editableTuning = copy
     }
 
+    function spinValue(spin) {
+        if (spin && spin.contentItem && spin.contentItem.text !== undefined) {
+            const parsed = parseInt(spin.contentItem.text, 10)
+            if (!isNaN(parsed)) {
+                const clamped = Math.max(spin.from, Math.min(spin.to, parsed))
+                spin.value = clamped
+                return clamped
+            }
+        }
+        return spin ? spin.value : 0
+    }
+
     function applyChanges() {
         const inst = instrumentOptions[instrumentCombo.currentIndex] || instrumentOptions[0]
         const den = denValues[timeDenCombo.currentIndex] || 4
@@ -106,8 +118,8 @@ Dialog {
         backend.updateSongAndTrackProperties(
             titleField.text,
             artistField.text,
-            tempoSpin.value,
-            timeNumSpin.value,
+            spinValue(tempoSpin),
+            spinValue(timeNumSpin),
             den,
             trackNameField.text,
             inst.instrument,

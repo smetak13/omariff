@@ -43,6 +43,18 @@ Dialog {
         titleField.forceActiveFocus()
     }
 
+    function spinValue(spin) {
+        if (spin && spin.contentItem && spin.contentItem.text !== undefined) {
+            const parsed = parseInt(spin.contentItem.text, 10)
+            if (!isNaN(parsed)) {
+                const clamped = Math.max(spin.from, Math.min(spin.to, parsed))
+                spin.value = clamped
+                return clamped
+            }
+        }
+        return spin ? spin.value : 0
+    }
+
     function submit() {
         const inst = currentInstrument
         let tuning = []
@@ -55,8 +67,8 @@ Dialog {
         if (backend.createNewTab(
                 titleField.text,
                 artistField.text,
-                tempoSpin.value,
-                timeNumSpin.value,
+                spinValue(tempoSpin),
+                spinValue(timeNumSpin),
                 den,
                 inst.instrument,
                 tuning,
