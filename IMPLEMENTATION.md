@@ -160,11 +160,8 @@ Each task below is designed to be completed by **one fresh agent session** in is
 
 ---
 
-- [ ] **Task 11: Modern UI Redesign (Antigravity-Inspired)**
+- [x] **Task 11: Modern UI Redesign (Antigravity-Inspired)**
   - **Goal**: Redesign the app UI with a sleek, modern desktop aesthetic inspired by the Antigravity desktop app while preserving live Omarchy theme tokens, dark/light support, and Hyprland corner rounding.
-  - **Files**: `src/Main.qml`, `src/HomeView.qml`, `src/PlayerView.qml`, `src/TrackMixerDrawer.qml`, `src/TunerDrawer.qml`, `src/QuickSearchOverlay.qml`, `src/ShortcutsOverlay.qml`, `src/NewTabDialog.qml`, `src/TrackPropertiesDialog.qml` (and shared QML surface/control styling if introduced).
-  - **Template Options** (pending user selection):
-    1. **Studio Rail + Floating Pill Dock** — Left slim icon/nav rail, borderless flat layered surfaces with subtle 1px hairlines, airy Home grid, and a floating rounded transport pill dock over the tab canvas.
-    2. **IDE Workspace + Unified Right Inspector** — Antigravity-style multi-pane shell with collapsible left library/track sidebar, crisp tab header tabs/breadcrumbs, central recessed canvas, and a unified tabbed right inspector (Mixer / Tuner / Properties) with a slim status bar.
-    3. **Focus Deck + Command Strip** — Ultra-minimal single-canvas layout centered on a prominent `Ctrl+K`-style command strip at top, sleek segmented pill switches, spacious card shelves on Home, and a slim docked bottom audio/practice strip with expandable popovers.
-  - **Verify**: `bin/build`, `qmllint`, `omarchy agent look app` (dark + `--theme catppuccin-latte` across Home, Player, Edit Mode, Mixer, Tuner, and Shortcuts), and `cmake --install build --prefix ~/.local`.
+  - **Implemented Template**: Template 1 — **Studio Rail + Floating Pill Dock**.
+  - **Files**: `src/UiIcon.qml`, `src/resources.qrc`, `src/Main.qml`, `src/HomeView.qml`, `src/PlayerView.qml`, `src/TrackMixerDrawer.qml`, `src/TunerDrawer.qml`, `src/QuickSearchOverlay.qml`, `src/ShortcutsOverlay.qml`, `src/NewTabDialog.qml`, `src/TrackPropertiesDialog.qml`.
+  - **Verify**: `bin/build`, `qmllint`, `omarchy agent look app` (dark + `--theme catppuccin-latte` across Home, Player, Edit Mode, Tuner, and Shortcuts), and `cmake --install build --prefix ~/.local`.

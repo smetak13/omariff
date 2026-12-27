@@ -15,12 +15,6 @@ Popup {
     padding: 22
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
-    readonly property color surfaceColor: theme.light
-        ? Qt.darker(theme.background, 1.05)
-        : Qt.lighter(theme.background, 1.3)
-    readonly property color borderColor: Qt.alpha(theme.foreground, theme.light ? 0.14 : 0.16)
-    readonly property color mutedColor: Qt.alpha(theme.foreground, 0.62)
-
     readonly property var shortcutsModel: [
         { keys: "Space", desc: qsTr("Play / Pause") },
         { keys: "Home / 0", desc: qsTr("Jump to start (or loop start)") },
@@ -46,14 +40,14 @@ Popup {
     ]
 
     Overlay.modal: Rectangle {
-        color: Qt.alpha("black", 0.55)
+        color: Qt.alpha("black", theme.light ? 0.35 : 0.58)
     }
 
     background: Rectangle {
-        radius: theme.radius
-        color: theme.background
+        radius: win.cardRadius
+        color: win.dockColor
         border.width: 1
-        border.color: popup.borderColor
+        border.color: win.borderColor
     }
 
     contentItem: ColumnLayout {
@@ -64,7 +58,7 @@ Popup {
 
             Label {
                 text: qsTr("Keyboard Shortcuts")
-                font.pixelSize: 18
+                font.pixelSize: 17
                 font.bold: true
                 color: theme.foreground
             }
@@ -73,22 +67,31 @@ Popup {
 
             ToolButton {
                 id: closeBtn
-                implicitWidth: 32
-                implicitHeight: 32
+                implicitWidth: 30
+                implicitHeight: 30
+                padding: 0
+                topInset: 0
+                bottomInset: 0
+                leftInset: 0
+                rightInset: 0
                 focusPolicy: Qt.NoFocus
                 onClicked: popup.close()
                 background: Rectangle {
-                    radius: theme.radius
-                    color: closeBtn.hovered ? Qt.alpha(theme.foreground, 0.1) : "transparent"
+                    radius: 15
+                    color: closeBtn.hovered ? Qt.alpha(theme.foreground, 0.08) : "transparent"
                 }
-                contentItem: Label {
-                    text: "×"
-                    font.pixelSize: 18
-                    color: theme.foreground
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
+                contentItem: UiIcon {
+                    name: "close"
+                    size: 15
+                    color: win.mutedColor
                 }
             }
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 1
+            color: win.hairlineColor
         }
 
         ScrollView {
@@ -99,38 +102,47 @@ Popup {
 
             ColumnLayout {
                 width: parent.width
-                spacing: 6
+                spacing: 4
 
                 Repeater {
                     model: popup.shortcutsModel
-                    delegate: RowLayout {
+                    delegate: Rectangle {
                         required property var modelData
                         Layout.fillWidth: true
-                        spacing: 12
+                        implicitHeight: 34
+                        radius: Math.max(6, win.controlRadius)
+                        color: "transparent"
 
-                        Label {
-                            Layout.fillWidth: true
-                            text: modelData.desc
-                            font.pixelSize: 13
-                            color: theme.foreground
-                        }
-
-                        Rectangle {
-                            implicitHeight: 24
-                            implicitWidth: keyLabel.implicitWidth + 14
-                            radius: Math.min(theme.radius, 6)
-                            color: popup.surfaceColor
-                            border.width: 1
-                            border.color: popup.borderColor
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 4
+                            anchors.rightMargin: 4
+                            spacing: 12
 
                             Label {
-                                id: keyLabel
-                                anchors.centerIn: parent
-                                text: modelData.keys
-                                font.pixelSize: 11
-                                font.family: "monospace"
-                                font.bold: true
-                                color: theme.accent
+                                Layout.fillWidth: true
+                                text: modelData.desc
+                                font.pixelSize: 13
+                                color: theme.foreground
+                            }
+
+                            Rectangle {
+                                implicitHeight: 24
+                                implicitWidth: keyLabel.implicitWidth + 14
+                                radius: Math.max(6, win.controlRadius - 1)
+                                color: win.cardColor
+                                border.width: 1
+                                border.color: win.borderColor
+
+                                Label {
+                                    id: keyLabel
+                                    anchors.centerIn: parent
+                                    text: modelData.keys
+                                    font.pixelSize: 11
+                                    font.family: "monospace"
+                                    font.bold: true
+                                    color: theme.accent
+                                }
                             }
                         }
                     }
@@ -138,12 +150,17 @@ Popup {
             }
         }
 
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 1
+            color: win.hairlineColor
+        }
+
         Label {
             Layout.fillWidth: true
-            Layout.topMargin: 4
             text: qsTr("Single-key shortcuts are disabled while a text field has focus.")
             font.pixelSize: 12
-            color: popup.mutedColor
+            color: win.mutedColor
             wrapMode: Text.WordWrap
         }
     }

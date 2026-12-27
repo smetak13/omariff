@@ -8,7 +8,7 @@ Popup {
 
     parent: Overlay.overlay
     x: Math.round(((parent ? parent.width : 800) - width) / 2)
-    y: 72
+    y: 68
     width: Math.min((parent ? parent.width : 800) - 48, 600)
     height: Math.min(contentColumn.implicitHeight + 24, Math.max(240, (parent ? parent.height : 600) - 140))
     modal: true
@@ -17,12 +17,6 @@ Popup {
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
     property int selectedIndex: 0
-
-    readonly property color surfaceColor: theme.light
-        ? Qt.darker(theme.background, 1.04)
-        : Qt.lighter(theme.background, 1.25)
-    readonly property color borderColor: Qt.alpha(theme.foreground, theme.light ? 0.14 : 0.16)
-    readonly property color mutedColor: Qt.alpha(theme.foreground, 0.62)
 
     readonly property var filteredItems: {
         const q = queryField.text.trim().toLowerCase()
@@ -147,14 +141,14 @@ Popup {
     }
 
     Overlay.modal: Rectangle {
-        color: Qt.alpha("black", 0.55)
+        color: Qt.alpha("black", theme.light ? 0.35 : 0.58)
     }
 
     background: Rectangle {
-        radius: theme.radius
-        color: theme.background
+        radius: win.cardRadius
+        color: win.dockColor
         border.width: 1
-        border.color: popup.borderColor
+        border.color: win.borderColor
     }
 
     contentItem: ColumnLayout {
@@ -164,16 +158,22 @@ Popup {
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: 42
-            radius: theme.radius
-            color: popup.surfaceColor
+            radius: 21
+            color: win.cardColor
             border.width: 1
-            border.color: queryField.activeFocus ? theme.accent : popup.borderColor
+            border.color: queryField.activeFocus ? theme.accent : win.borderColor
 
             RowLayout {
                 anchors.fill: parent
-                anchors.leftMargin: 12
+                anchors.leftMargin: 14
                 anchors.rightMargin: 10
                 spacing: 8
+
+                UiIcon {
+                    name: "search"
+                    size: 15
+                    color: queryField.activeFocus ? theme.accent : win.mutedColor
+                }
 
                 Item {
                     Layout.fillWidth: true
@@ -184,9 +184,9 @@ Popup {
                         anchors.left: parent.left
                         anchors.right: parent.right
                         visible: queryField.text.length === 0
-                        text: qsTr("Quick switch: Favorites, My Tabs, Recent, Bands, or Songs...")
-                        color: popup.mutedColor
-                        font.pixelSize: 14
+                        text: qsTr("Jump to Favorites, My Tabs, Recent, Bands, or Songs…")
+                        color: win.mutedColor
+                        font.pixelSize: 13
                         elide: Text.ElideRight
                     }
 
@@ -196,7 +196,7 @@ Popup {
                         color: theme.foreground
                         selectionColor: theme.accent
                         selectedTextColor: theme.accentForeground
-                        font.pixelSize: 14
+                        font.pixelSize: 13
                         verticalAlignment: TextInput.AlignVCenter
                         clip: true
                         onTextChanged: searchDebounce.restart()
@@ -215,23 +215,26 @@ Popup {
 
                 Label {
                     visible: backend.indexingTabs && queryField.text.trim().length >= 2
-                    text: qsTr("Indexing...")
+                    text: qsTr("Indexing…")
                     font.pixelSize: 11
-                    color: popup.mutedColor
+                    color: win.mutedColor
                 }
 
                 Rectangle {
                     implicitHeight: 22
-                    implicitWidth: escHint.implicitWidth + 10
-                    radius: Math.min(theme.radius, 5)
-                    color: Qt.alpha(theme.foreground, 0.08)
+                    implicitWidth: escHint.implicitWidth + 12
+                    radius: 11
+                    color: win.railColor
+                    border.width: 1
+                    border.color: win.hairlineColor
 
                     Label {
                         id: escHint
                         anchors.centerIn: parent
                         text: "Esc"
-                        font.pixelSize: 11
-                        color: popup.mutedColor
+                        font.pixelSize: 10
+                        font.family: "monospace"
+                        color: win.mutedColor
                     }
                 }
             }
@@ -252,12 +255,12 @@ Popup {
 
                 width: resultsList.width
                 height: 48
-                radius: theme.radius
+                radius: Math.max(8, win.controlRadius + 2)
                 color: index === popup.selectedIndex
-                    ? Qt.alpha(theme.accent, 0.18)
-                    : (itemMouse.containsMouse ? popup.surfaceColor : "transparent")
+                    ? win.accentTint
+                    : (itemMouse.containsMouse ? win.cardColor : "transparent")
                 border.width: index === popup.selectedIndex ? 1 : 0
-                border.color: Qt.alpha(theme.accent, 0.5)
+                border.color: win.accentBorder
 
                 MouseArea {
                     id: itemMouse
@@ -277,10 +280,10 @@ Popup {
                     anchors.rightMargin: 12
                     spacing: 10
 
-                    Label {
+                    UiIcon {
                         visible: modelData.isFavorite
-                        text: "★"
-                        font.pixelSize: 13
+                        name: "star-fill"
+                        size: 13
                         color: theme.accent
                     }
 
@@ -302,25 +305,26 @@ Popup {
                             visible: modelData.artist.length > 0
                             text: modelData.artist
                             font.pixelSize: 11
-                            color: popup.mutedColor
+                            color: win.mutedColor
                             elide: Text.ElideRight
                         }
                     }
 
                     Rectangle {
                         implicitHeight: 22
-                        implicitWidth: groupText.implicitWidth + 12
-                        radius: Math.min(theme.radius, 5)
-                        color: modelData.kind === "band"
-                            ? Qt.alpha(theme.accent, 0.16)
-                            : Qt.alpha(theme.foreground, 0.08)
+                        implicitWidth: groupText.implicitWidth + 14
+                        radius: 11
+                        color: modelData.kind === "band" ? win.accentTint : win.railColor
+                        border.width: 1
+                        border.color: modelData.kind === "band" ? win.accentBorder : win.hairlineColor
 
                         Label {
                             id: groupText
                             anchors.centerIn: parent
                             text: modelData.group
-                            font.pixelSize: 11
-                            color: modelData.kind === "band" ? theme.foreground : popup.mutedColor
+                            font.pixelSize: 10
+                            font.bold: modelData.kind === "band"
+                            color: modelData.kind === "band" ? theme.accent : win.mutedColor
                         }
                     }
                 }
@@ -330,12 +334,12 @@ Popup {
                 anchors.centerIn: parent
                 visible: popup.filteredItems.length === 0
                 text: backend.indexingTabs
-                    ? qsTr("Indexing ~/Tabs...")
+                    ? qsTr("Indexing ~/Tabs…")
                     : (queryField.text.trim().length > 0
                         ? qsTr("No tabs or bands match \"%1\".").arg(queryField.text.trim())
                         : qsTr("No tabs in Favorites, My Tabs, or Recent history yet."))
                 font.pixelSize: 13
-                color: popup.mutedColor
+                color: win.mutedColor
             }
         }
     }

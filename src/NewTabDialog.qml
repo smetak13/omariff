@@ -12,12 +12,6 @@ Dialog {
     modal: true
     padding: 22
 
-    readonly property color surfaceColor: theme.light
-        ? Qt.darker(theme.background, 1.04)
-        : Qt.lighter(theme.background, 1.25)
-    readonly property color borderColor: Qt.alpha(theme.foreground, theme.light ? 0.14 : 0.16)
-    readonly property color mutedColor: Qt.alpha(theme.foreground, 0.62)
-
     readonly property var instrumentOptions: [
         { label: qsTr("Guitar"), category: "Guitar", instrument: 30, isDrums: false },
         { label: qsTr("Bass"), category: "Bass", instrument: 33, isDrums: false },
@@ -72,14 +66,14 @@ Dialog {
     }
 
     Overlay.modal: Rectangle {
-        color: Qt.alpha("black", 0.55)
+        color: Qt.alpha("black", theme.light ? 0.35 : 0.58)
     }
 
     background: Rectangle {
-        radius: theme.radius
-        color: theme.background
+        radius: win.cardRadius
+        color: win.dockColor
         border.width: 1
-        border.color: dialog.borderColor
+        border.color: win.borderColor
     }
 
     contentItem: ColumnLayout {
@@ -87,7 +81,7 @@ Dialog {
 
         Label {
             text: qsTr("Create New Tab")
-            font.pixelSize: 18
+            font.pixelSize: 17
             font.bold: true
             color: theme.foreground
         }
@@ -99,16 +93,16 @@ Dialog {
             Label {
                 text: qsTr("Title")
                 font.pixelSize: 12
-                color: dialog.mutedColor
+                color: win.mutedColor
             }
 
             Rectangle {
                 Layout.fillWidth: true
-                implicitHeight: 40
-                radius: theme.radius
-                color: dialog.surfaceColor
+                implicitHeight: 38
+                radius: win.controlRadius
+                color: win.cardColor
                 border.width: 1
-                border.color: titleField.activeFocus ? theme.accent : dialog.borderColor
+                border.color: titleField.activeFocus ? theme.accent : win.borderColor
 
                 Label {
                     anchors.verticalCenter: parent.verticalCenter
@@ -118,8 +112,8 @@ Dialog {
                     anchors.rightMargin: 12
                     visible: titleField.text.length === 0
                     text: qsTr("Untitled Tab")
-                    color: dialog.mutedColor
-                    font.pixelSize: 14
+                    color: win.mutedColor
+                    font.pixelSize: 13
                     elide: Text.ElideRight
                 }
 
@@ -131,7 +125,7 @@ Dialog {
                     color: theme.foreground
                     selectionColor: theme.accent
                     selectedTextColor: theme.accentForeground
-                    font.pixelSize: 14
+                    font.pixelSize: 13
                     verticalAlignment: TextInput.AlignVCenter
                     clip: true
                     onAccepted: dialog.submit()
@@ -146,16 +140,16 @@ Dialog {
             Label {
                 text: qsTr("Artist")
                 font.pixelSize: 12
-                color: dialog.mutedColor
+                color: win.mutedColor
             }
 
             Rectangle {
                 Layout.fillWidth: true
-                implicitHeight: 40
-                radius: theme.radius
-                color: dialog.surfaceColor
+                implicitHeight: 38
+                radius: win.controlRadius
+                color: win.cardColor
                 border.width: 1
-                border.color: artistField.activeFocus ? theme.accent : dialog.borderColor
+                border.color: artistField.activeFocus ? theme.accent : win.borderColor
 
                 Label {
                     anchors.verticalCenter: parent.verticalCenter
@@ -165,8 +159,8 @@ Dialog {
                     anchors.rightMargin: 12
                     visible: artistField.text.length === 0
                     text: qsTr("Artist Name")
-                    color: dialog.mutedColor
-                    font.pixelSize: 14
+                    color: win.mutedColor
+                    font.pixelSize: 13
                     elide: Text.ElideRight
                 }
 
@@ -178,7 +172,7 @@ Dialog {
                     color: theme.foreground
                     selectionColor: theme.accent
                     selectedTextColor: theme.accentForeground
-                    font.pixelSize: 14
+                    font.pixelSize: 13
                     verticalAlignment: TextInput.AlignVCenter
                     clip: true
                     onAccepted: dialog.submit()
@@ -197,7 +191,7 @@ Dialog {
                 Label {
                     text: qsTr("Tempo (BPM)")
                     font.pixelSize: 12
-                    color: dialog.mutedColor
+                    color: win.mutedColor
                 }
 
                 SpinBox {
@@ -218,7 +212,7 @@ Dialog {
                 Label {
                     text: qsTr("Time Signature")
                     font.pixelSize: 12
-                    color: dialog.mutedColor
+                    color: win.mutedColor
                 }
 
                 RowLayout {
@@ -238,7 +232,7 @@ Dialog {
                         text: "/"
                         font.pixelSize: 16
                         font.bold: true
-                        color: dialog.mutedColor
+                        color: win.mutedColor
                     }
 
                     ComboBox {
@@ -263,7 +257,7 @@ Dialog {
                 Label {
                     text: qsTr("Instrument")
                     font.pixelSize: 12
-                    color: dialog.mutedColor
+                    color: win.mutedColor
                 }
 
                 ComboBox {
@@ -283,7 +277,7 @@ Dialog {
                 Label {
                     text: qsTr("Tuning")
                     font.pixelSize: 12
-                    color: dialog.mutedColor
+                    color: win.mutedColor
                 }
 
                 ComboBox {
@@ -314,11 +308,11 @@ Dialog {
                 onClicked: dialog.close()
                 background: Rectangle {
                     implicitWidth: 88
-                    implicitHeight: 38
-                    radius: theme.radius
-                    color: cancelBtn.hovered ? Qt.alpha(theme.foreground, 0.1) : dialog.surfaceColor
+                    implicitHeight: 36
+                    radius: 18
+                    color: cancelBtn.hovered ? win.cardHoverColor : win.cardColor
                     border.width: 1
-                    border.color: dialog.borderColor
+                    border.color: win.borderColor
                 }
                 contentItem: Label {
                     text: cancelBtn.text
@@ -337,9 +331,9 @@ Dialog {
                 Material.roundedScale: theme.radius
                 onClicked: dialog.submit()
                 background: Rectangle {
-                    implicitWidth: 108
-                    implicitHeight: 38
-                    radius: theme.radius
+                    implicitWidth: 112
+                    implicitHeight: 36
+                    radius: 18
                     color: createBtn.hovered ? Qt.lighter(theme.accent, 1.08) : theme.accent
                 }
                 contentItem: Label {

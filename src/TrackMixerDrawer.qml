@@ -3,20 +3,8 @@ import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
 
-Rectangle {
+Item {
     id: drawer
-
-    readonly property color surfaceColor: theme.light
-        ? Qt.darker(theme.background, 1.04)
-        : Qt.lighter(theme.background, 1.25)
-    readonly property color cardColor: theme.light
-        ? Qt.darker(theme.background, 1.02)
-        : Qt.lighter(theme.background, 1.15)
-    readonly property color surfaceHoverColor: theme.light
-        ? Qt.darker(theme.background, 1.08)
-        : Qt.lighter(theme.background, 1.45)
-    readonly property color borderColor: Qt.alpha(theme.foreground, theme.light ? 0.12 : 0.14)
-    readonly property color mutedColor: Qt.alpha(theme.foreground, 0.62)
 
     readonly property bool anySoloActive: {
         const tracks = backend.currentTracks
@@ -28,264 +16,299 @@ Rectangle {
     }
 
     width: 332
-    color: drawer.surfaceColor
 
     Rectangle {
-        anchors.left: parent.left
-        anchors.top: parent.top
-        anchors.bottom: parent.bottom
-        width: 1
-        color: drawer.borderColor
+        anchors.fill: card
+        anchors.topMargin: 4
+        anchors.bottomMargin: -4
+        radius: card.radius
+        color: win.shadowColor
     }
 
-    ColumnLayout {
+    Rectangle {
+        id: card
         anchors.fill: parent
-        spacing: 0
+        radius: win.cardRadius
+        color: win.dockColor
+        border.width: 1
+        border.color: win.borderColor
+        clip: true
 
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.leftMargin: 16
-            Layout.rightMargin: 10
-            Layout.topMargin: 12
-            Layout.bottomMargin: 10
-            spacing: 8
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 0
 
-            Label {
-                text: qsTr("Track Mixer")
-                font.pixelSize: 14
-                font.bold: true
-                color: theme.foreground
-            }
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.leftMargin: 16
+                Layout.rightMargin: 10
+                Layout.topMargin: 12
+                Layout.bottomMargin: 10
+                spacing: 8
 
-            Label {
-                text: "(" + backend.currentTracks.length + ")"
-                font.pixelSize: 12
-                color: drawer.mutedColor
-            }
+                Label {
+                    text: qsTr("Track Mixer")
+                    font.pixelSize: 14
+                    font.bold: true
+                    color: theme.foreground
+                }
 
-            Item { Layout.fillWidth: true }
-
-            ToolButton {
-                id: resetBtn
-                implicitHeight: 28
-                focusPolicy: Qt.NoFocus
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Reset all volumes, mute, and solo")
-                onClicked: backend.resetMixer()
-                background: Rectangle {
-                    radius: theme.radius
-                    color: resetBtn.hovered ? drawer.surfaceHoverColor : "transparent"
+                Rectangle {
+                    implicitHeight: 20
+                    implicitWidth: countBadge.implicitWidth + 12
+                    radius: 10
+                    color: win.cardColor
                     border.width: 1
-                    border.color: drawer.borderColor
+                    border.color: win.hairlineColor
+
+                    Label {
+                        id: countBadge
+                        anchors.centerIn: parent
+                        text: String(backend.currentTracks.length)
+                        font.pixelSize: 10
+                        font.family: "monospace"
+                        color: win.mutedColor
+                    }
                 }
-                contentItem: Label {
-                    text: qsTr("Reset")
-                    font.pixelSize: 11
-                    color: theme.foreground
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                    leftPadding: 8
-                    rightPadding: 8
+
+                Item { Layout.fillWidth: true }
+
+                Button {
+                    id: resetBtn
+                    implicitWidth: resetLabel.implicitWidth + 16
+                    implicitHeight: 26
+                    padding: 0
+                    topInset: 0
+                    bottomInset: 0
+                    leftInset: 0
+                    rightInset: 0
+                    focusPolicy: Qt.NoFocus
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Reset all volumes, mute, and solo")
+                    onClicked: backend.resetMixer()
+                    background: Rectangle {
+                        implicitWidth: resetLabel.implicitWidth + 16
+                        implicitHeight: 26
+                        radius: 13
+                        color: resetBtn.hovered ? win.cardHoverColor : win.cardColor
+                        border.width: 1
+                        border.color: win.borderColor
+                    }
+                    contentItem: Label {
+                        id: resetLabel
+                        text: qsTr("Reset")
+                        font.pixelSize: 11
+                        color: theme.foreground
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                }
+
+                ToolButton {
+                    id: closeBtn
+                    implicitWidth: 28
+                    implicitHeight: 28
+                    padding: 0
+                    focusPolicy: Qt.NoFocus
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Close Mixer (Esc)")
+                    onClicked: backend.setMixerOpen(false)
+                    background: Rectangle {
+                        radius: 14
+                        color: closeBtn.hovered ? Qt.alpha(theme.foreground, 0.08) : "transparent"
+                    }
+                    contentItem: UiIcon {
+                        name: "close"
+                        size: 14
+                        color: win.mutedColor
+                    }
                 }
             }
 
-            ToolButton {
-                id: closeBtn
-                implicitWidth: 28
-                implicitHeight: 28
-                focusPolicy: Qt.NoFocus
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Close Mixer (Esc)")
-                onClicked: backend.setMixerOpen(false)
-                background: Rectangle {
-                    radius: theme.radius
-                    color: closeBtn.hovered ? drawer.surfaceHoverColor : "transparent"
-                }
-                contentItem: Label {
-                    text: "×"
-                    font.pixelSize: 16
-                    color: theme.foreground
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
-            }
-        }
-
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 1
-            color: drawer.borderColor
-        }
-
-        ListView {
-            id: trackList
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            clip: true
-            spacing: 8
-            topMargin: 10
-            bottomMargin: 12
-            leftMargin: 12
-            rightMargin: 12
-            model: backend.currentTracks
-            boundsBehavior: Flickable.StopAtBounds
-
-            ScrollBar.vertical: ScrollBar {
-                policy: ScrollBar.AsNeeded
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 1
+                color: win.hairlineColor
             }
 
-            delegate: Rectangle {
-                id: trackCard
+            ListView {
+                id: trackList
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                spacing: 8
+                topMargin: 12
+                bottomMargin: 12
+                leftMargin: 12
+                rightMargin: 12
+                model: backend.currentTracks
+                boundsBehavior: Flickable.StopAtBounds
 
-                required property var modelData
+                ScrollBar.vertical: ScrollBar {
+                    policy: ScrollBar.AsNeeded
+                }
 
-                readonly property bool isActiveTrack: modelData.index === backend.activeTrackIndex
-                readonly property bool isAudible: drawer.anySoloActive ? modelData.solo : !modelData.muted
+                delegate: Rectangle {
+                    id: trackCard
 
-                width: trackList.width - trackList.leftMargin - trackList.rightMargin
-                height: cardCol.implicitHeight + 20
-                radius: theme.radius
-                color: drawer.cardColor
-                border.width: isActiveTrack ? 1.5 : 1
-                border.color: isActiveTrack ? theme.accent : drawer.borderColor
+                    required property var modelData
 
-                ColumnLayout {
-                    id: cardCol
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    anchors.margins: 10
-                    spacing: 8
+                    readonly property bool isActiveTrack: modelData.index === backend.activeTrackIndex
+                    readonly property bool isAudible: drawer.anySoloActive ? modelData.solo : !modelData.muted
 
-                    RowLayout {
-                        Layout.fillWidth: true
+                    width: trackList.width - trackList.leftMargin - trackList.rightMargin
+                    height: cardCol.implicitHeight + 20
+                    radius: Math.max(8, win.controlRadius + 2)
+                    color: win.cardColor
+                    border.width: 1
+                    border.color: isActiveTrack ? win.accentBorder : win.borderColor
+
+                    ColumnLayout {
+                        id: cardCol
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: 10
                         spacing: 8
 
-                        MouseArea {
+                        RowLayout {
                             Layout.fillWidth: true
-                            implicitHeight: titleCol.implicitHeight
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: backend.setActiveTrackIndex(trackCard.modelData.index)
+                            spacing: 8
 
-                            ColumnLayout {
-                                id: titleCol
-                                anchors.fill: parent
-                                spacing: 2
+                            MouseArea {
+                                Layout.fillWidth: true
+                                implicitHeight: titleCol.implicitHeight
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: backend.setActiveTrackIndex(trackCard.modelData.index)
 
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 6
+                                ColumnLayout {
+                                    id: titleCol
+                                    anchors.fill: parent
+                                    spacing: 1
 
-                                    Rectangle {
-                                        visible: trackCard.isActiveTrack
-                                        Layout.preferredWidth: 7
-                                        Layout.preferredHeight: 7
-                                        radius: 4
-                                        color: theme.accent
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 6
+
+                                        Rectangle {
+                                            visible: trackCard.isActiveTrack
+                                            Layout.preferredWidth: 6
+                                            Layout.preferredHeight: 6
+                                            radius: 3
+                                            color: theme.accent
+                                        }
+
+                                        Label {
+                                            Layout.fillWidth: true
+                                            text: trackCard.modelData.name
+                                            font.pixelSize: 13
+                                            font.bold: true
+                                            color: trackCard.isAudible
+                                                ? theme.foreground
+                                                : Qt.alpha(theme.foreground, 0.44)
+                                            elide: Text.ElideRight
+                                        }
                                     }
 
                                     Label {
                                         Layout.fillWidth: true
-                                        text: trackCard.modelData.name
-                                        font.pixelSize: 13
-                                        font.bold: true
-                                        color: trackCard.isAudible
-                                            ? theme.foreground
-                                            : Qt.alpha(theme.foreground, 0.45)
+                                        text: trackCard.modelData.instrumentName
+                                        font.pixelSize: 11
+                                        color: win.mutedColor
                                         elide: Text.ElideRight
                                     }
                                 }
+                            }
 
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: trackCard.modelData.instrumentName
+                            Button {
+                                id: muteBtn
+                                text: "M"
+                                focusPolicy: Qt.NoFocus
+                                padding: 0
+                                topInset: 0
+                                bottomInset: 0
+                                leftInset: 0
+                                rightInset: 0
+                                implicitWidth: 28
+                                implicitHeight: 26
+                                ToolTip.visible: hovered
+                                ToolTip.text: trackCard.modelData.muted ? qsTr("Unmute track") : qsTr("Mute track")
+                                onClicked: backend.setTrackMuted(trackCard.modelData.index, !trackCard.modelData.muted)
+                                background: Rectangle {
+                                    radius: 8
+                                    color: trackCard.modelData.muted
+                                        ? theme.colors.red
+                                        : (muteBtn.hovered ? win.cardHoverColor : theme.background)
+                                    border.width: trackCard.modelData.muted ? 0 : 1
+                                    border.color: win.borderColor
+                                }
+                                contentItem: Label {
+                                    text: muteBtn.text
                                     font.pixelSize: 11
-                                    color: drawer.mutedColor
-                                    elide: Text.ElideRight
+                                    font.bold: true
+                                    color: trackCard.modelData.muted ? "white" : win.mutedColor
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+                            }
+
+                            Button {
+                                id: soloBtn
+                                text: "S"
+                                focusPolicy: Qt.NoFocus
+                                padding: 0
+                                topInset: 0
+                                bottomInset: 0
+                                leftInset: 0
+                                rightInset: 0
+                                implicitWidth: 28
+                                implicitHeight: 26
+                                ToolTip.visible: hovered
+                                ToolTip.text: trackCard.modelData.solo ? qsTr("Unsolo track") : qsTr("Solo track")
+                                onClicked: backend.setTrackSolo(trackCard.modelData.index, !trackCard.modelData.solo)
+                                background: Rectangle {
+                                    radius: 8
+                                    color: trackCard.modelData.solo
+                                        ? theme.accent
+                                        : (soloBtn.hovered ? win.cardHoverColor : theme.background)
+                                    border.width: trackCard.modelData.solo ? 0 : 1
+                                    border.color: win.borderColor
+                                }
+                                contentItem: Label {
+                                    text: soloBtn.text
+                                    font.pixelSize: 11
+                                    font.bold: true
+                                    color: trackCard.modelData.solo ? theme.accentForeground : win.mutedColor
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
                                 }
                             }
                         }
 
-                        Button {
-                            id: muteBtn
-                            text: "M"
-                            focusPolicy: Qt.NoFocus
-                            Material.roundedScale: theme.radius
-                            implicitWidth: 30
-                            implicitHeight: 28
-                            ToolTip.visible: hovered
-                            ToolTip.text: trackCard.modelData.muted ? qsTr("Unmute track") : qsTr("Mute track")
-                            onClicked: backend.setTrackMuted(trackCard.modelData.index, !trackCard.modelData.muted)
-                            background: Rectangle {
-                                radius: theme.radius
-                                color: trackCard.modelData.muted
-                                    ? theme.colors.red
-                                    : (muteBtn.hovered ? drawer.surfaceHoverColor : theme.background)
-                                border.width: trackCard.modelData.muted ? 0 : 1
-                                border.color: drawer.borderColor
-                            }
-                            contentItem: Label {
-                                text: muteBtn.text
-                                font.pixelSize: 11
-                                font.bold: true
-                                color: trackCard.modelData.muted ? theme.accentForeground : theme.foreground
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
-                            }
-                        }
-
-                        Button {
-                            id: soloBtn
-                            text: "S"
-                            focusPolicy: Qt.NoFocus
-                            Material.roundedScale: theme.radius
-                            implicitWidth: 30
-                            implicitHeight: 28
-                            ToolTip.visible: hovered
-                            ToolTip.text: trackCard.modelData.solo ? qsTr("Unsolo track") : qsTr("Solo track")
-                            onClicked: backend.setTrackSolo(trackCard.modelData.index, !trackCard.modelData.solo)
-                            background: Rectangle {
-                                radius: theme.radius
-                                color: trackCard.modelData.solo
-                                    ? theme.accent
-                                    : (soloBtn.hovered ? drawer.surfaceHoverColor : theme.background)
-                                border.width: trackCard.modelData.solo ? 0 : 1
-                                border.color: drawer.borderColor
-                            }
-                            contentItem: Label {
-                                text: soloBtn.text
-                                font.pixelSize: 11
-                                font.bold: true
-                                color: trackCard.modelData.solo ? theme.accentForeground : theme.foreground
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
-                            }
-                        }
-                    }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 8
-                        opacity: trackCard.isAudible ? 1.0 : 0.45
-
-                        Slider {
-                            id: volSlider
+                        RowLayout {
                             Layout.fillWidth: true
-                            from: 0.0
-                            to: 1.0
-                            stepSize: 0.05
-                            value: trackCard.modelData.volume
-                            focusPolicy: Qt.NoFocus
-                            onMoved: backend.setTrackVolume(trackCard.modelData.index, value)
-                        }
+                            spacing: 8
+                            opacity: trackCard.isAudible ? 1.0 : 0.45
 
-                        Label {
-                            text: Math.round(volSlider.value * 100) + "%"
-                            font.pixelSize: 11
-                            font.family: "monospace"
-                            color: drawer.mutedColor
-                            horizontalAlignment: Text.AlignRight
-                            Layout.preferredWidth: 36
+                            Slider {
+                                id: volSlider
+                                Layout.fillWidth: true
+                                from: 0.0
+                                to: 1.0
+                                stepSize: 0.05
+                                value: trackCard.modelData.volume
+                                focusPolicy: Qt.NoFocus
+                                onMoved: backend.setTrackVolume(trackCard.modelData.index, value)
+                            }
+
+                            Label {
+                                text: Math.round(volSlider.value * 100) + "%"
+                                font.pixelSize: 11
+                                font.family: "monospace"
+                                color: win.mutedColor
+                                horizontalAlignment: Text.AlignRight
+                                Layout.preferredWidth: 36
+                            }
                         }
                     }
                 }

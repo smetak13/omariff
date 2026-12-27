@@ -13,14 +13,10 @@ Dialog {
     modal: true
     padding: 20
 
-    readonly property color surfaceColor: theme.light
-        ? Qt.darker(theme.background, 1.04)
-        : Qt.lighter(theme.background, 1.25)
-    readonly property color surfaceHoverColor: theme.light
-        ? Qt.darker(theme.background, 1.08)
-        : Qt.lighter(theme.background, 1.45)
-    readonly property color borderColor: Qt.alpha(theme.foreground, theme.light ? 0.14 : 0.16)
-    readonly property color mutedColor: Qt.alpha(theme.foreground, 0.62)
+    readonly property color surfaceColor: win.cardColor
+    readonly property color surfaceHoverColor: win.cardHoverColor
+    readonly property color borderColor: win.borderColor
+    readonly property color mutedColor: win.mutedColor
 
     readonly property var denValues: [1, 2, 4, 8, 16]
     readonly property var instrumentOptions: [
@@ -133,12 +129,12 @@ Dialog {
     }
 
     Overlay.modal: Rectangle {
-        color: Qt.alpha("black", 0.55)
+        color: Qt.alpha("black", theme.light ? 0.35 : 0.58)
     }
 
     background: Rectangle {
-        radius: theme.radius
-        color: theme.background
+        radius: win.cardRadius
+        color: win.dockColor
         border.width: 1
         border.color: dialog.borderColor
     }
@@ -670,7 +666,7 @@ Dialog {
                         background: Rectangle {
                             implicitWidth: 96
                             implicitHeight: 36
-                            radius: theme.radius
+                            radius: 18
                             color: addTrackBtn.hovered ? dialog.surfaceHoverColor : dialog.surfaceColor
                             border.width: 1
                             border.color: dialog.borderColor
@@ -703,8 +699,8 @@ Dialog {
                 background: Rectangle {
                     implicitWidth: 88
                     implicitHeight: 36
-                    radius: theme.radius
-                    color: cancelBtn.hovered ? Qt.alpha(theme.foreground, 0.1) : dialog.surfaceColor
+                    radius: 18
+                    color: cancelBtn.hovered ? win.cardHoverColor : dialog.surfaceColor
                     border.width: 1
                     border.color: dialog.borderColor
                 }
@@ -727,7 +723,7 @@ Dialog {
                 background: Rectangle {
                     implicitWidth: 96
                     implicitHeight: 36
-                    radius: theme.radius
+                    radius: 18
                     color: applyBtn.hovered ? Qt.lighter(theme.accent, 1.08) : theme.accent
                 }
                 contentItem: Label {

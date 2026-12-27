@@ -9,6 +9,7 @@
         <file alias="QuickSearchOverlay.qml">QuickSearchOverlay.qml</file>
         <file alias="ShortcutsOverlay.qml">ShortcutsOverlay.qml</file>
         <file alias="NewTabDialog.qml">NewTabDialog.qml</file>
+        <file alias="UiIcon.qml">UiIcon.qml</file>
         <file alias="omariff.svg">../share/omariff.svg</file>
         <file alias="i18n/en.json">i18n/en.json</file>
     </qresource>

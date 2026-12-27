@@ -5,10 +5,10 @@ import QtQuick.Layouts
 
 ApplicationWindow {
     id: win
-    width: 1120
-    height: 740
-    minimumWidth: 720
-    minimumHeight: 500
+    width: 1180
+    height: 760
+    minimumWidth: 780
+    minimumHeight: 520
     visible: true
     title: backend.currentView === "player" && backend.hasCurrentTab
         ? backend.currentTabTitle + " — Omariff"
@@ -33,11 +33,53 @@ ApplicationWindow {
         && backend.currentView === "player"
         && backend.hasCurrentTab
         && backend.editMode
-    readonly property color borderColor: Qt.alpha(theme.foreground, theme.light ? 0.12 : 0.14)
-    readonly property color mutedColor: Qt.alpha(theme.foreground, 0.62)
+    function mix(a, b, t) {
+        const ca = Qt.color(a)
+        const cb = Qt.color(b)
+        return Qt.rgba(
+            ca.r + (cb.r - ca.r) * t,
+            ca.g + (cb.g - ca.g) * t,
+            ca.b + (cb.b - ca.b) * t,
+            ca.a + (cb.a - ca.a) * t
+        )
+    }
 
+    readonly property color railColor: theme.light
+        ? win.mix(theme.background, theme.foreground, 0.035)
+        : win.mix(theme.background, theme.foreground, 0.03)
+    readonly property color cardColor: theme.light
+        ? win.mix(theme.background, "#ffffff", 0.72)
+        : win.mix(theme.background, theme.foreground, 0.055)
+    readonly property color cardHoverColor: theme.light
+        ? win.mix(theme.background, "#ffffff", 0.94)
+        : win.mix(theme.background, theme.foreground, 0.095)
+    readonly property color dockColor: theme.light
+        ? win.mix(theme.background, "#ffffff", 0.88)
+        : win.mix(theme.background, theme.foreground, 0.085)
+    readonly property color shadowColor: Qt.alpha("black", theme.light ? 0.09 : 0.34)
+    readonly property color borderColor: Qt.alpha(theme.foreground, theme.light ? 0.11 : 0.13)
+    readonly property color hairlineColor: Qt.alpha(theme.foreground, theme.light ? 0.075 : 0.085)
+    readonly property color mutedColor: Qt.alpha(theme.foreground, theme.light ? 0.58 : 0.62)
+    readonly property color accentTint: Qt.alpha(theme.accent, theme.light ? 0.14 : 0.16)
+    readonly property color accentBorder: Qt.alpha(theme.accent, theme.light ? 0.44 : 0.5)
+    readonly property int cardRadius: theme.radius > 0 ? Math.min(theme.radius + 4, 16) : 12
+    readonly property int controlRadius: theme.radius > 0 ? Math.min(theme.radius, 10) : 8
+
+    property string activeHomeSection: "home"
     property bool allowClose: false
     property var pendingAction: null
+
+    function navigateHomeSection(section) {
+        win.activeHomeSection = section
+        if (backend.currentView !== "home") {
+            win.runWithUnsavedGuard(() => {
+                backend.showHome()
+                homeView.scrollToSection(section)
+            })
+        } else {
+            homeView.scrollToSection(section)
+        }
+    }
 
     function runWithUnsavedGuard(action) {
         if (!backend.isDirty) {
@@ -403,272 +445,351 @@ ApplicationWindow {
         }
     }
 
+    component RailButton: ToolButton {
+        id: railBtn
+
+        property string iconName: ""
+        property string tooltipText: ""
+        property bool active: false
+        property bool accentDot: false
+
+        implicitWidth: 36
+        implicitHeight: 36
+        padding: 0
+        topInset: 0
+        bottomInset: 0
+        leftInset: 0
+        rightInset: 0
+        focusPolicy: Qt.NoFocus
+        opacity: enabled ? 1.0 : 0.38
+        ToolTip.visible: hovered && tooltipText.length > 0
+        ToolTip.text: tooltipText
+        ToolTip.delay: 250
+
+        background: Rectangle {
+            radius: Math.max(8, Math.min(win.controlRadius + 2, 11))
+            color: railBtn.active
+                ? win.accentTint
+                : (railBtn.hovered && railBtn.enabled ? Qt.alpha(theme.foreground, theme.light ? 0.065 : 0.08) : "transparent")
+            border.width: railBtn.active ? 1 : 0
+            border.color: win.accentBorder
+        }
+
+        contentItem: Item {
+            UiIcon {
+                anchors.centerIn: parent
+                name: railBtn.iconName
+                size: 17
+                color: railBtn.active
+                    ? theme.accent
+                    : (railBtn.hovered && railBtn.enabled ? theme.foreground : win.mutedColor)
+            }
+
+            Rectangle {
+                visible: railBtn.accentDot
+                anchors.top: parent.top
+                anchors.right: parent.right
+                anchors.topMargin: 6
+                anchors.rightMargin: 6
+                width: 6
+                height: 6
+                radius: 3
+                color: theme.accent
+            }
+        }
+    }
+
     Item {
         anchors.fill: parent
         LayoutMirroring.enabled: win.rightToLeft
         LayoutMirroring.childrenInherit: true
 
-        ColumnLayout {
+        RowLayout {
             anchors.fill: parent
             spacing: 0
 
             Rectangle {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 56
-                color: theme.background
+                id: studioRail
+                Layout.preferredWidth: 52
+                Layout.fillHeight: true
+                color: win.railColor
 
-                RowLayout {
+                Rectangle {
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    anchors.right: parent.right
+                    width: 1
+                    color: win.hairlineColor
+                }
+
+                ColumnLayout {
                     anchors.fill: parent
-                    anchors.leftMargin: 20
-                    anchors.rightMargin: 20
-                    spacing: 10
+                    anchors.topMargin: 12
+                    anchors.bottomMargin: 12
+                    spacing: 6
 
                     Item {
-                        implicitWidth: brandRow.implicitWidth
-                        implicitHeight: brandRow.implicitHeight
+                        Layout.alignment: Qt.AlignHCenter
+                        Layout.preferredWidth: 36
+                        Layout.preferredHeight: 36
 
-                        RowLayout {
-                            id: brandRow
-                            spacing: 10
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: 10
+                            color: brandMouse.containsMouse ? Qt.alpha(theme.foreground, 0.06) : "transparent"
+                        }
 
-                            Image {
-                                source: "qrc:/omariff.svg"
-                                sourceSize.width: 24
-                                sourceSize.height: 24
-                                Layout.preferredWidth: 24
-                                Layout.preferredHeight: 24
-                            }
-
-                            Label {
-                                text: "Omariff"
-                                font.pixelSize: 18
-                                font.bold: true
-                                color: theme.foreground
-                            }
+                        Image {
+                            anchors.centerIn: parent
+                            source: "qrc:/omariff.svg"
+                            sourceSize.width: 26
+                            sourceSize.height: 26
+                            width: 26
+                            height: 26
                         }
 
                         MouseArea {
+                            id: brandMouse
                             anchors.fill: parent
+                            hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: win.runWithUnsavedGuard(() => backend.showHome())
+                            onClicked: win.navigateHomeSection("home")
                         }
+
+                        ToolTip.visible: brandMouse.containsMouse
+                        ToolTip.text: qsTr("Omariff — Home")
+                        ToolTip.delay: 300
                     }
 
-                    Item { Layout.fillWidth: true }
+                    Rectangle {
+                        Layout.alignment: Qt.AlignHCenter
+                        Layout.preferredWidth: 24
+                        Layout.preferredHeight: 1
+                        Layout.topMargin: 2
+                        Layout.bottomMargin: 2
+                        color: win.hairlineColor
+                    }
 
-                    Button {
-                        id: quickSearchBtn
-                        focusPolicy: Qt.NoFocus
-                        Material.roundedScale: theme.radius
+                    RailButton {
+                        Layout.alignment: Qt.AlignHCenter
+                        iconName: "home"
+                        active: backend.currentView === "home" && win.activeHomeSection === "home"
+                        tooltipText: qsTr("Home")
+                        onClicked: win.navigateHomeSection("home")
+                    }
+
+                    RailButton {
+                        Layout.alignment: Qt.AlignHCenter
+                        iconName: "clock"
+                        active: backend.currentView === "home" && win.activeHomeSection === "recent"
+                        tooltipText: qsTr("Recent Tabs")
+                        onClicked: win.navigateHomeSection("recent")
+                    }
+
+                    RailButton {
+                        Layout.alignment: Qt.AlignHCenter
+                        iconName: "star"
+                        active: backend.currentView === "home" && win.activeHomeSection === "favorites"
+                        tooltipText: qsTr("Favorites")
+                        onClicked: win.navigateHomeSection("favorites")
+                    }
+
+                    RailButton {
+                        Layout.alignment: Qt.AlignHCenter
+                        iconName: "folder"
+                        active: backend.currentView === "home" && win.activeHomeSection === "mytabs"
+                        tooltipText: qsTr("My Tabs")
+                        onClicked: win.navigateHomeSection("mytabs")
+                    }
+
+                    Rectangle {
+                        Layout.alignment: Qt.AlignHCenter
+                        Layout.preferredWidth: 24
+                        Layout.preferredHeight: 1
+                        Layout.topMargin: 4
+                        Layout.bottomMargin: 4
+                        color: win.hairlineColor
+                    }
+
+                    RailButton {
+                        Layout.alignment: Qt.AlignHCenter
+                        iconName: "search"
+                        tooltipText: qsTr("Quick Search (Ctrl+K)")
                         onClicked: quickSearchOverlay.openSearch()
-                        background: Rectangle {
-                            implicitWidth: quickSearchRow.implicitWidth + 22
-                            implicitHeight: 34
-                            radius: theme.radius
-                            color: quickSearchBtn.hovered
-                                ? Qt.alpha(theme.foreground, 0.1)
-                                : Qt.alpha(theme.foreground, 0.05)
-                            border.width: 1
-                            border.color: win.borderColor
-                        }
-                        contentItem: RowLayout {
-                            id: quickSearchRow
-                            spacing: 10
-
-                            Label {
-                                text: qsTr("Quick Switch")
-                                font.pixelSize: 12
-                                color: win.mutedColor
-                            }
-
-                            Rectangle {
-                                implicitHeight: 20
-                                implicitWidth: ctrlKLabel.implicitWidth + 10
-                                radius: Math.min(theme.radius, 4)
-                                color: Qt.alpha(theme.foreground, 0.08)
-
-                                Label {
-                                    id: ctrlKLabel
-                                    anchors.centerIn: parent
-                                    text: "Ctrl+K"
-                                    font.pixelSize: 11
-                                    font.family: "monospace"
-                                    color: win.mutedColor
-                                }
-                            }
-                        }
                     }
 
-                    Button {
-                        id: homeNavButton
-                        text: qsTr("Home")
-                        highlighted: backend.currentView === "home"
-                        focusPolicy: Qt.NoFocus
-                        Material.roundedScale: theme.radius
-                        onClicked: win.runWithUnsavedGuard(() => backend.showHome())
-                        background: Rectangle {
-                            implicitWidth: 72
-                            implicitHeight: 34
-                            radius: theme.radius
-                            color: homeNavButton.highlighted
-                                ? theme.accent
-                                : (homeNavButton.hovered ? Qt.alpha(theme.foreground, 0.08) : "transparent")
-                        }
-                        contentItem: Label {
-                            text: homeNavButton.text
-                            font: homeNavButton.font
-                            color: homeNavButton.highlighted ? theme.accentForeground : theme.foreground
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                        }
+                    RailButton {
+                        Layout.alignment: Qt.AlignHCenter
+                        iconName: "plus"
+                        tooltipText: qsTr("New Tab (Ctrl+N)")
+                        onClicked: win.runWithUnsavedGuard(() => newTabDialog.openFresh())
                     }
 
-                    Button {
-                        id: playerNavButton
-                        text: qsTr("Player")
-                        highlighted: backend.currentView === "player"
-                        focusPolicy: Qt.NoFocus
-                        Material.roundedScale: theme.radius
+                    RailButton {
+                        Layout.alignment: Qt.AlignHCenter
+                        iconName: "upload"
+                        enabled: !backend.importingTab
+                        tooltipText: qsTr("Import Guitar Pro (Ctrl+O)")
+                        onClicked: win.runWithUnsavedGuard(() => backend.importGuitarPro())
+                    }
+
+                    Item { Layout.fillHeight: true }
+
+                    RailButton {
+                        Layout.alignment: Qt.AlignHCenter
+                        visible: backend.hasCurrentTab
+                        iconName: backend.playing ? "pause" : "play"
+                        active: backend.currentView === "player"
+                        accentDot: backend.isDirty
+                        tooltipText: qsTr("Player — %1").arg(backend.currentTabTitle)
                         onClicked: backend.showPlayer()
-                        background: Rectangle {
-                            implicitWidth: 72
-                            implicitHeight: 34
-                            radius: theme.radius
-                            color: playerNavButton.highlighted
-                                ? theme.accent
-                                : (playerNavButton.hovered ? Qt.alpha(theme.foreground, 0.08) : "transparent")
-                        }
-                        contentItem: Label {
-                            text: playerNavButton.text
-                            font: playerNavButton.font
-                            color: playerNavButton.highlighted ? theme.accentForeground : theme.foreground
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
+                    }
+
+                    RailButton {
+                        Layout.alignment: Qt.AlignHCenter
+                        iconName: "tuner"
+                        enabled: backend.hasCurrentTab
+                        active: backend.currentView === "player" && backend.tunerOpen
+                        tooltipText: backend.hasCurrentTab
+                            ? qsTr("Tuner (T)")
+                            : qsTr("Open a tab to use the Tuner")
+                        onClicked: {
+                            if (backend.currentView !== "player")
+                                backend.showPlayer()
+                            backend.setTunerOpen(!backend.tunerOpen)
                         }
                     }
 
-                    ToolButton {
-                        id: shortcutsBtn
-                        implicitWidth: 34
-                        implicitHeight: 34
-                        focusPolicy: Qt.NoFocus
-                        ToolTip.visible: hovered
-                        ToolTip.text: qsTr("Keyboard Shortcuts (F1)")
+                    RailButton {
+                        Layout.alignment: Qt.AlignHCenter
+                        iconName: "keyboard"
+                        tooltipText: qsTr("Keyboard Shortcuts (F1)")
                         onClicked: shortcutsOverlay.open()
-                        background: Rectangle {
-                            radius: theme.radius
-                            color: shortcutsBtn.hovered ? Qt.alpha(theme.foreground, 0.08) : "transparent"
-                            border.width: 1
-                            border.color: win.borderColor
-                        }
-                        contentItem: Label {
-                            text: "?"
-                            font.pixelSize: 14
-                            font.bold: true
+                    }
+                }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                spacing: 0
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: visible ? 38 : 0
+                    visible: backend.importingTab
+                    color: win.accentTint
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 20
+                        anchors.rightMargin: 12
+                        spacing: 10
+
+                        Label {
+                            Layout.fillWidth: true
+                            text: qsTr("Opening Guitar Pro tab...")
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
                             color: theme.foreground
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
+                            elide: Text.ElideRight
                         }
+
+                        ToolButton {
+                            implicitHeight: 26
+                            focusPolicy: Qt.NoFocus
+                            onClicked: backend.cancelImport()
+                            background: Rectangle {
+                                radius: 13
+                                color: Qt.alpha(theme.foreground, 0.08)
+                            }
+                            contentItem: Label {
+                                text: qsTr("Cancel")
+                                font.pixelSize: 11
+                                color: theme.foreground
+                                leftPadding: 10
+                                rightPadding: 10
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        height: 1
+                        color: win.accentBorder
                     }
                 }
 
                 Rectangle {
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.bottom: parent.bottom
-                    height: 1
-                    color: win.borderColor
-                }
-            }
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: visible ? 38 : 0
+                    visible: backend.errorMessage.length > 0
+                    color: Qt.alpha(theme.colors.red, theme.light ? 0.12 : 0.18)
 
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.preferredHeight: visible ? 40 : 0
-                visible: backend.importingTab
-                color: Qt.alpha(theme.accent, 0.14)
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 20
+                        anchors.rightMargin: 10
+                        spacing: 10
 
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 20
-                    anchors.rightMargin: 12
-                    spacing: 10
-
-                    Label {
-                        Layout.fillWidth: true
-                        text: qsTr("Opening Guitar Pro tab...")
-                        font.pixelSize: 13
-                        color: theme.foreground
-                        elide: Text.ElideRight
-                    }
-
-                    ToolButton {
-                        implicitHeight: 28
-                        focusPolicy: Qt.NoFocus
-                        onClicked: backend.cancelImport()
-                        contentItem: Label {
-                            text: qsTr("Cancel")
+                        Label {
+                            Layout.fillWidth: true
+                            text: backend.errorMessage
                             font.pixelSize: 12
                             color: theme.foreground
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
+                            elide: Text.ElideRight
+                        }
+
+                        ToolButton {
+                            id: clearErrBtn
+                            implicitWidth: 26
+                            implicitHeight: 26
+                            focusPolicy: Qt.NoFocus
+                            onClicked: backend.clearError()
+                            background: Rectangle {
+                                radius: 13
+                                color: clearErrBtn.hovered ? Qt.alpha(theme.foreground, 0.1) : "transparent"
+                            }
+                            contentItem: UiIcon {
+                                name: "close"
+                                size: 13
+                                color: theme.foreground
+                            }
                         }
                     }
+
+                    Rectangle {
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        height: 1
+                        color: Qt.alpha(theme.colors.red, 0.32)
+                    }
                 }
-            }
 
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.preferredHeight: visible ? 40 : 0
-                visible: backend.errorMessage.length > 0
-                color: Qt.alpha(theme.colors.red, 0.16)
+                StackLayout {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    currentIndex: backend.currentView === "player" ? 1 : 0
 
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 20
-                    anchors.rightMargin: 12
-                    spacing: 10
-
-                    Label {
+                    HomeView {
+                        id: homeView
                         Layout.fillWidth: true
-                        text: backend.errorMessage
-                        font.pixelSize: 13
-                        color: theme.foreground
-                        elide: Text.ElideRight
+                        Layout.fillHeight: true
+                        onNewTabRequested: newTabDialog.openFresh()
+                        onImportRequested: backend.importGuitarPro()
                     }
 
-                    ToolButton {
-                        implicitWidth: 28
-                        implicitHeight: 28
-                        focusPolicy: Qt.NoFocus
-                        onClicked: backend.clearError()
-                        contentItem: Label {
-                            text: "×"
-                            font.pixelSize: 16
-                            color: theme.foreground
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                        }
+                    PlayerView {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        onHomeRequested: win.runWithUnsavedGuard(() => backend.showHome())
+                        onPropertiesRequested: trackPropertiesDialog.openForCurrent()
                     }
-                }
-            }
-
-            StackLayout {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                currentIndex: backend.currentView === "player" ? 1 : 0
-
-                HomeView {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    onNewTabRequested: newTabDialog.openFresh()
-                    onImportRequested: backend.importGuitarPro()
-                }
-
-                PlayerView {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    onHomeRequested: win.runWithUnsavedGuard(() => backend.showHome())
-                    onPropertiesRequested: trackPropertiesDialog.openForCurrent()
                 }
             }
         }
@@ -710,18 +831,18 @@ ApplicationWindow {
         padding: 20
 
         Overlay.modal: Rectangle {
-            color: Qt.alpha("black", 0.55)
+            color: Qt.alpha("black", theme.light ? 0.35 : 0.58)
         }
 
         background: Rectangle {
-            radius: theme.radius
-            color: theme.background
+            radius: win.cardRadius
+            color: win.dockColor
             border.width: 1
             border.color: win.borderColor
         }
 
         contentItem: ColumnLayout {
-            spacing: 14
+            spacing: 16
 
             Label {
                 text: qsTr("Unsaved Changes")
@@ -756,12 +877,12 @@ ApplicationWindow {
                             action()
                     }
                     background: Rectangle {
-                        implicitWidth: 84
+                        implicitWidth: 88
                         implicitHeight: 36
-                        radius: theme.radius
-                        color: discardBtn.hovered ? Qt.alpha(theme.colors.red, 0.2) : "transparent"
+                        radius: 18
+                        color: discardBtn.hovered ? Qt.alpha(theme.colors.red, 0.14) : "transparent"
                         border.width: 1
-                        border.color: win.borderColor
+                        border.color: discardBtn.hovered ? Qt.alpha(theme.colors.red, 0.4) : win.borderColor
                     }
                     contentItem: Label {
                         text: discardBtn.text
@@ -784,10 +905,10 @@ ApplicationWindow {
                         unsavedDialog.close()
                     }
                     background: Rectangle {
-                        implicitWidth: 80
+                        implicitWidth: 84
                         implicitHeight: 36
-                        radius: theme.radius
-                        color: cancelUnsavedBtn.hovered ? Qt.alpha(theme.foreground, 0.1) : "transparent"
+                        radius: 18
+                        color: cancelUnsavedBtn.hovered ? win.cardHoverColor : win.cardColor
                         border.width: 1
                         border.color: win.borderColor
                     }
@@ -815,9 +936,9 @@ ApplicationWindow {
                         }
                     }
                     background: Rectangle {
-                        implicitWidth: 84
+                        implicitWidth: 88
                         implicitHeight: 36
-                        radius: theme.radius
+                        radius: 18
                         color: saveUnsavedBtn.hovered ? Qt.lighter(theme.accent, 1.08) : theme.accent
                     }
                     contentItem: Label {
