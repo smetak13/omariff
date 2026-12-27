@@ -341,7 +341,8 @@ Item {
 
                 Button {
                     id: importGpBtn
-                    text: qsTr("Import GP")
+                    text: backend.importingTab ? qsTr("Importing...") : qsTr("Import GP")
+                    enabled: !backend.importingTab
                     focusPolicy: Qt.NoFocus
                     Material.roundedScale: theme.radius
                     implicitHeight: 44

@@ -51,6 +51,15 @@ ApplicationWindow {
         }
     }
     Shortcut {
+        sequence: "Ctrl+O"
+        onActivated: {
+            quickSearchOverlay.close()
+            shortcutsOverlay.close()
+            newTabDialog.close()
+            backend.importGuitarPro()
+        }
+    }
+    Shortcut {
         sequence: "F1"
         onActivated: {
             if (shortcutsOverlay.opened) {
@@ -268,7 +277,7 @@ ApplicationWindow {
             Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: visible ? 40 : 0
-                visible: backend.loadingTab
+                visible: backend.loadingTab || backend.importingTab
                 color: Qt.alpha(theme.accent, 0.14)
 
                 RowLayout {
@@ -279,7 +288,9 @@ ApplicationWindow {
 
                     Label {
                         Layout.fillWidth: true
-                        text: qsTr("Loading tab from Songsterr...")
+                        text: backend.importingTab
+                            ? qsTr("Importing Guitar Pro tab...")
+                            : qsTr("Loading tab from Songsterr...")
                         font.pixelSize: 13
                         color: theme.foreground
                         elide: Text.ElideRight
@@ -288,7 +299,12 @@ ApplicationWindow {
                     ToolButton {
                         implicitHeight: 28
                         focusPolicy: Qt.NoFocus
-                        onClicked: backend.cancelSongsterrLoad()
+                        onClicked: {
+                            if (backend.importingTab)
+                                backend.cancelImport()
+                            else
+                                backend.cancelSongsterrLoad()
+                        }
                         contentItem: Label {
                             text: qsTr("Cancel")
                             font.pixelSize: 12
@@ -345,6 +361,7 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     onNewTabRequested: newTabDialog.openFresh()
+                    onImportRequested: backend.importGuitarPro()
                 }
 
                 Item {

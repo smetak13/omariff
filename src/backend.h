@@ -4,6 +4,8 @@
 #include <QString>
 #include <QVariantList>
 
+#include "filepicker.h"
+#include "gpimporter.h"
 #include "library.h"
 #include "songsterrclient.h"
 #include "tabmodel.h"
@@ -24,12 +26,13 @@ class Backend : public QObject {
     Q_PROPERTY(QString errorMessage READ errorMessage NOTIFY errorMessageChanged)
     Q_PROPERTY(bool searching READ searching NOTIFY searchingChanged)
     Q_PROPERTY(bool loadingTab READ loadingTab NOTIFY loadingTabChanged)
+    Q_PROPERTY(bool importingTab READ importingTab NOTIFY importingTabChanged)
     Q_PROPERTY(QVariantList searchResults READ searchResults NOTIFY searchResultsChanged)
     Q_PROPERTY(int activeTrackIndex READ activeTrackIndex WRITE setActiveTrackIndex NOTIFY activeTrackIndexChanged)
     Q_PROPERTY(QVariantList currentTracks READ currentTracks NOTIFY currentTabChanged)
 
 public:
-    explicit Backend(QObject *parent = nullptr);
+    explicit Backend(QObject *parent = nullptr, FilePicker *filePicker = nullptr);
 
     QString currentView() const { return m_currentView; }
     QVariantList favoriteTabs() const { return m_library.favoriteTabs(); }
@@ -46,6 +49,7 @@ public:
     QString errorMessage() const { return m_errorMessage; }
     bool searching() const { return m_songsterr.searching(); }
     bool loadingTab() const { return m_songsterr.loadingTab(); }
+    bool importingTab() const { return m_gpImporter.importing(); }
     QVariantList searchResults() const { return m_songsterr.searchResults(); }
     int activeTrackIndex() const { return m_activeTrackIndex; }
     void setActiveTrackIndex(int index);
@@ -73,6 +77,9 @@ public:
                                       const QString &title = QString(),
                                       const QString &artist = QString());
     Q_INVOKABLE void cancelSongsterrLoad();
+    Q_INVOKABLE void importGuitarPro();
+    Q_INVOKABLE void importGuitarProFile(const QString &filePath);
+    Q_INVOKABLE void cancelImport();
 
     const TabDocument &currentDocument() const { return m_currentTab; }
     TabDocument &currentDocument() { return m_currentTab; }
@@ -88,6 +95,7 @@ signals:
     void errorMessageChanged();
     void searchingChanged();
     void loadingTabChanged();
+    void importingTabChanged();
     void searchResultsChanged();
     void activeTrackIndexChanged();
 
@@ -98,6 +106,8 @@ private:
     QString m_currentView = QStringLiteral("home");
     Library m_library;
     SongsterrClient m_songsterr;
+    GpImporter m_gpImporter;
+    FilePicker *m_filePicker = nullptr;
     TabDocument m_currentTab;
     int m_activeTrackIndex = 0;
     QString m_errorMessage;

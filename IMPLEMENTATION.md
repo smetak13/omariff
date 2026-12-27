@@ -76,7 +76,7 @@ Each task below is designed to be completed by **one fresh agent session** in is
 
 ---
 
-- [ ] **Task 5: Guitar Pro Importer (`.gp3`, `.gp4`, `.gp5`, `.gp`) & Native File Picker**
+- [x] **Task 5: Guitar Pro Importer (`.gp3`, `.gp4`, `.gp5`, `.gp`) & Native File Picker**
   - **Goal**: Import local Guitar Pro files via the native `xdg-desktop-portal` file picker.
   - **Files**: `src/filepicker.h`, `src/portalfilepicker.{h,cpp}`, `src/gpimporter.{h,cpp}`, wire into `src/backend.{h,cpp}` and `HomeView.qml`.
   - **Details**:

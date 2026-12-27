@@ -1,4 +1,5 @@
 #include "backend.h"
+#include "portalfilepicker.h"
 
 #include <QVariantMap>
 
@@ -28,10 +29,12 @@ int defaultTrackIndex(const TabDocument &doc) {
 
 }
 
-Backend::Backend(QObject *parent)
+Backend::Backend(QObject *parent, FilePicker *filePicker)
     : QObject(parent)
     , m_library(QString(), this)
-    , m_songsterr(this) {
+    , m_songsterr(this)
+    , m_gpImporter(this)
+    , m_filePicker(filePicker ? filePicker : new PortalFilePicker(this)) {
     connect(&m_library, &Library::favoriteTabsChanged, this, &Backend::favoriteTabsChanged);
     connect(&m_library, &Library::myTabsChanged, this, &Backend::myTabsChanged);
     connect(&m_library, &Library::recentTabsChanged, this, &Backend::recentTabsChanged);
@@ -53,6 +56,21 @@ Backend::Backend(QObject *parent)
         clearError();
         openDocument(doc);
     });
+
+    connect(m_filePicker, &FilePicker::fileSelected, this, &Backend::importGuitarProFile);
+    connect(m_filePicker, &FilePicker::failed, this, &Backend::setErrorMessage);
+
+    connect(&m_gpImporter, &GpImporter::importingChanged, this, &Backend::importingTabChanged);
+    connect(&m_gpImporter, &GpImporter::importFinished, this, [this](const TabDocument &doc) {
+        QString err;
+        if (!m_library.saveTab(doc, &err)) {
+            setErrorMessage(err);
+            return;
+        }
+        clearError();
+        openDocument(doc);
+    });
+    connect(&m_gpImporter, &GpImporter::importFailed, this, &Backend::setErrorMessage);
 }
 
 QVariantList Backend::tuningPresets() const {
@@ -235,6 +253,22 @@ void Backend::openSongsterrTab(int songId, const QString &title, const QString &
 
 void Backend::cancelSongsterrLoad() {
     m_songsterr.cancelLoad();
+}
+
+void Backend::importGuitarPro() {
+    if (m_gpImporter.importing())
+        return;
+    clearError();
+    m_filePicker->openGuitarProFile();
+}
+
+void Backend::importGuitarProFile(const QString &filePath) {
+    clearError();
+    m_gpImporter.importFile(filePath);
+}
+
+void Backend::cancelImport() {
+    m_gpImporter.cancel();
 }
 
 void Backend::openDocument(const TabDocument &doc) {
