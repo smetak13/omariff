@@ -191,6 +191,14 @@ Backend::Backend(QObject *parent, FilePicker *filePicker)
         m_audioOffsetAuto = isAuto;
         emit audioOffsetChanged();
     });
+    connect(&m_audioSyncEngine, &AudioSyncEngine::audioCached, this, [this](const QString &cacheKey) {
+        if (!m_currentTab.isValid() || cacheKey.isEmpty() || m_currentTab.audioCacheKey == cacheKey)
+            return;
+        m_currentTab.audioCacheKey = cacheKey;
+        m_tabEditor.syncAudioCacheKey(m_currentTab);
+        if (m_library.hasLocalTab(m_currentTab.id))
+            m_library.saveTab(m_currentTab);
+    });
     connect(&m_audioSyncEngine, &AudioSyncEngine::playbackFinished, this, [this]() {
         if (audioSource() != QLatin1String("original"))
             return;

@@ -233,6 +233,7 @@ QJsonObject TabDocument::toJson() const {
         {QStringLiteral("songsterrSongId"), songsterrSongId},
         {QStringLiteral("songsterrRevisionId"), songsterrRevisionId},
         {QStringLiteral("youtubeVideoId"), youtubeVideoId},
+        {QStringLiteral("audioCacheKey"), audioCacheKey},
         {QStringLiteral("hasAudioOffset"), hasAudioOffset},
         {QStringLiteral("audioOffsetMs"), audioOffsetMs},
         {QStringLiteral("syncPoints"), syncArr},
@@ -252,6 +253,7 @@ TabDocument TabDocument::fromJson(const QJsonObject &obj) {
     doc.songsterrSongId = obj.value(QStringLiteral("songsterrSongId")).toInt(0);
     doc.songsterrRevisionId = obj.value(QStringLiteral("songsterrRevisionId")).toInt(0);
     doc.youtubeVideoId = obj.value(QStringLiteral("youtubeVideoId")).toString();
+    doc.audioCacheKey = obj.value(QStringLiteral("audioCacheKey")).toString();
     doc.hasAudioOffset = obj.value(QStringLiteral("hasAudioOffset")).toBool(false);
     doc.audioOffsetMs = obj.value(QStringLiteral("audioOffsetMs")).toInt(0);
     const QJsonArray syncArr = obj.value(QStringLiteral("syncPoints")).toArray();

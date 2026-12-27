@@ -1458,19 +1458,20 @@ void AudioSyncEngine::play() {
     if (!m_doc.isValid())
         return;
 
-    const QString cachePath = cacheFilePath();
-    if (cachePath.isEmpty()) {
+    const QString key = computeCacheKey();
+    if (key.isEmpty()) {
         emit errorOccurred(QStringLiteral("This tab has no YouTube video ID, artist, or title to search."));
         return;
     }
 
-    if (m_loadedCachePath == cachePath && QFileInfo::exists(cachePath)) {
-        setStatus(QString());
-        QMetaObject::invokeMethod(m_worker, &AudioSyncWorker::play, Qt::QueuedConnection);
-        return;
-    }
-
-    if (QFileInfo::exists(cachePath) && QFileInfo(cachePath).size() > 44) {
+    const QString cachePath = ensureCachedFilePath();
+    if (!cachePath.isEmpty()) {
+        emit audioCached(key);
+        if (m_loadedCachePath == cachePath) {
+            setStatus(QString());
+            QMetaObject::invokeMethod(m_worker, &AudioSyncWorker::play, Qt::QueuedConnection);
+            return;
+        }
         m_loadedCachePath = cachePath;
         setStatus(QString());
         QMetaObject::invokeMethod(
@@ -1527,11 +1528,47 @@ QString AudioSyncEngine::cacheFilePath() const {
 }
 
 QString AudioSyncEngine::audioCacheDir() const {
+    const QString dataRoot = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
+    return QDir(dataRoot).filePath(QStringLiteral("omariff/audio"));
+}
+
+QString AudioSyncEngine::legacyAudioCacheDir() const {
     const QString cacheRoot = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation);
     return QDir(cacheRoot).filePath(QStringLiteral("omariff/audio"));
 }
 
+QString AudioSyncEngine::ensureCachedFilePath() {
+    const QString key = computeCacheKey();
+    if (key.isEmpty())
+        return {};
+
+    const QString targetPath = QDir(audioCacheDir()).filePath(key + QStringLiteral(".wav"));
+    if (QFileInfo::exists(targetPath) && QFileInfo(targetPath).size() > 44)
+        return targetPath;
+
+    const QString legacyPath = QDir(legacyAudioCacheDir()).filePath(key + QStringLiteral(".wav"));
+    if (QFileInfo::exists(legacyPath) && QFileInfo(legacyPath).size() > 44) {
+        if (!QDir().mkpath(audioCacheDir()))
+            return legacyPath;
+        if (QFileInfo::exists(targetPath))
+            QFile::remove(targetPath);
+        if (QFile::rename(legacyPath, targetPath))
+            return targetPath;
+        if (QFile::copy(legacyPath, targetPath)) {
+            QFile::remove(legacyPath);
+            return targetPath;
+        }
+        return legacyPath;
+    }
+
+    return {};
+}
+
 QString AudioSyncEngine::computeCacheKey() const {
+    const QString savedKey = sanitizeVideoId(m_doc.audioCacheKey.trimmed());
+    if (!savedKey.isEmpty())
+        return savedKey;
+
     const QString videoId = sanitizeVideoId(m_doc.youtubeVideoId.trimmed());
     if (!videoId.isEmpty())
         return videoId;
@@ -1757,6 +1794,7 @@ void AudioSyncEngine::startDecodeProcess(const QString &inputPath, quint64 gener
                 }
 
                 const QString readyPath = m_finalWavPath;
+                const QString cachedKey = QFileInfo(readyPath).completeBaseName();
                 const bool autoPlay = m_playWhenReady;
                 m_playWhenReady = false;
                 m_stage = DownloadStage::Idle;
@@ -1766,6 +1804,7 @@ void AudioSyncEngine::startDecodeProcess(const QString &inputPath, quint64 gener
                 m_loadedCachePath = readyPath;
                 setLoading(false);
                 setStatus(QString());
+                emit audioCached(cachedKey);
 
                 QMetaObject::invokeMethod(
                     m_worker,

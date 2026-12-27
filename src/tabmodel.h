@@ -100,6 +100,7 @@ struct TabDocument {
     int songsterrSongId = 0;
     int songsterrRevisionId = 0;
     QString youtubeVideoId;
+    QString audioCacheKey;
     bool hasAudioOffset = false;
     int audioOffsetMs = 0;
     QVector<SyncPoint> syncPoints;

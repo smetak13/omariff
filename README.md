@@ -33,7 +33,7 @@ Run directly from the build directory with `./build/omariff` (optionally passing
 
 - **Saved tabs (My Tabs / Favorites / cached `~/Tabs`)**: `~/.local/share/omariff/tabs/<id>.json`
 - **Recent history (max 10)**: `~/.local/share/omariff/history.json`
-- **Original audio cache**: `~/.cache/omariff/audio/<key>.wav`
+- **Original audio cache**: `~/.local/share/omariff/audio/<key>.wav`
 
 ## Keyboard Shortcuts
 

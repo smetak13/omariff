@@ -125,6 +125,10 @@ void TabEditor::syncAudioOffset(const TabDocument &doc) {
     m_savedSnapshot.audioOffsetMs = doc.audioOffsetMs;
 }
 
+void TabEditor::syncAudioCacheKey(const TabDocument &doc) {
+    m_savedSnapshot.audioCacheKey = doc.audioCacheKey;
+}
+
 bool TabEditor::isDirty(const TabDocument &current) const {
     if (!current.isValid())
         return false;

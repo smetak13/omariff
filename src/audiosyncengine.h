@@ -44,6 +44,7 @@ signals:
     void countInUpdated(bool active, int currentBeat, int totalBeats);
     void speedPercentUpdated(int percent);
     void audioOffsetChanged(int effectiveOffsetMs, bool isAuto);
+    void audioCached(const QString &cacheKey);
     void loadingChanged(bool loading);
     void statusChanged(const QString &message);
     void playbackFinished();
@@ -64,6 +65,8 @@ private:
     void setStatus(const QString &message);
     QString computeCacheKey() const;
     QString audioCacheDir() const;
+    QString legacyAudioCacheDir() const;
+    QString ensureCachedFilePath();
     QString findDownloadedFile() const;
 
     QThread m_thread;
