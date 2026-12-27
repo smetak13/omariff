@@ -147,7 +147,7 @@ Each task below is designed to be completed by **one fresh agent session** in is
 
 ---
 
-- [ ] **Task 10: Built-in Microphone Tuner & Final Polish**
+- [x] **Task 10: Built-in Microphone Tuner & Final Polish**
   - **Goal**: Add the live microphone tuner drawer and complete final visual & launcher polish.
   - **Files**: `src/tunerengine.{h,cpp}`, `src/TunerDrawer.qml`, `README.md`, wire into `src/backend.{h,cpp}` and `PlayerView.qml`.
   - **Details**:

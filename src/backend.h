@@ -13,6 +13,7 @@
 #include "tabeditor.h"
 #include "tabindex.h"
 #include "tabmodel.h"
+#include "tunerengine.h"
 
 class Backend : public QObject {
     Q_OBJECT
@@ -94,6 +95,19 @@ class Backend : public QObject {
     Q_PROPERTY(QVariantList activeTrackTuning READ activeTrackTuning NOTIFY activeTrackTuningChanged)
     Q_PROPERTY(bool mixerOpen READ mixerOpen WRITE setMixerOpen NOTIFY mixerOpenChanged)
     Q_PROPERTY(bool tunerOpen READ tunerOpen WRITE setTunerOpen NOTIFY tunerOpenChanged)
+    Q_PROPERTY(QVariantList tunerInputDevices READ tunerInputDevices NOTIFY tunerDevicesChanged)
+    Q_PROPERTY(int tunerSelectedDeviceIndex READ tunerSelectedDeviceIndex NOTIFY tunerDevicesChanged)
+    Q_PROPERTY(QString tunerMode READ tunerMode NOTIFY tunerModeChanged)
+    Q_PROPERTY(bool tunerUsingDrumFallback READ tunerUsingDrumFallback NOTIFY tunerModeChanged)
+    Q_PROPERTY(QVariantList tunerTargetStrings READ tunerTargetStrings NOTIFY tunerTargetStringsChanged)
+    Q_PROPERTY(double tunerDetectedFrequency READ tunerDetectedFrequency NOTIFY tunerReadingChanged)
+    Q_PROPERTY(QString tunerDetectedNote READ tunerDetectedNote NOTIFY tunerReadingChanged)
+    Q_PROPERTY(double tunerCentsOffset READ tunerCentsOffset NOTIFY tunerReadingChanged)
+    Q_PROPERTY(bool tunerInTune READ tunerInTune NOTIFY tunerReadingChanged)
+    Q_PROPERTY(double tunerSignalLevel READ tunerSignalLevel NOTIFY tunerReadingChanged)
+    Q_PROPERTY(int tunerClosestStringIndex READ tunerClosestStringIndex NOTIFY tunerReadingChanged)
+    Q_PROPERTY(QString tunerStatusMessage READ tunerStatusMessage NOTIFY tunerStatusChanged)
+    Q_PROPERTY(bool tunerHasSignal READ tunerHasSignal NOTIFY tunerReadingChanged)
 
 public:
     explicit Backend(QObject *parent = nullptr, FilePicker *filePicker = nullptr);
@@ -179,6 +193,19 @@ public:
     QVariantList activeTrackTuning() const;
     bool mixerOpen() const { return m_mixerOpen; }
     bool tunerOpen() const { return m_tunerOpen; }
+    QVariantList tunerInputDevices() const { return m_tunerEngine.inputDevices(); }
+    int tunerSelectedDeviceIndex() const { return m_tunerEngine.selectedDeviceIndex(); }
+    QString tunerMode() const { return m_tunerEngine.mode(); }
+    bool tunerUsingDrumFallback() const { return m_tunerEngine.usingDrumFallback(); }
+    QVariantList tunerTargetStrings() const { return m_tunerEngine.targetStrings(); }
+    double tunerDetectedFrequency() const { return m_tunerEngine.detectedFrequency(); }
+    QString tunerDetectedNote() const { return m_tunerEngine.detectedNote(); }
+    double tunerCentsOffset() const { return m_tunerEngine.centsOffset(); }
+    bool tunerInTune() const { return m_tunerEngine.inTune(); }
+    double tunerSignalLevel() const { return m_tunerEngine.signalLevel(); }
+    int tunerClosestStringIndex() const { return m_tunerEngine.closestStringIndex(); }
+    QString tunerStatusMessage() const { return m_tunerEngine.statusMessage(); }
+    bool tunerHasSignal() const { return m_tunerEngine.hasSignal(); }
 
     Q_INVOKABLE void showHome();
     Q_INVOKABLE void showPlayer();
@@ -242,6 +269,9 @@ public:
     Q_INVOKABLE QString midiNoteName(int midiNote) const;
     Q_INVOKABLE void setMixerOpen(bool open);
     Q_INVOKABLE void setTunerOpen(bool open);
+    Q_INVOKABLE void setTunerMode(const QString &mode);
+    Q_INVOKABLE void setTunerDeviceIndex(int index);
+    Q_INVOKABLE void refreshTunerDevices();
     Q_INVOKABLE void setTrackMuted(int trackIndex, bool muted);
     Q_INVOKABLE void setTrackSolo(int trackIndex, bool solo);
     Q_INVOKABLE void setTrackVolume(int trackIndex, double volume);
@@ -312,6 +342,11 @@ signals:
     void editorStateChanged();
     void mixerOpenChanged();
     void tunerOpenChanged();
+    void tunerDevicesChanged();
+    void tunerModeChanged();
+    void tunerTargetStringsChanged();
+    void tunerReadingChanged();
+    void tunerStatusChanged();
 
 private:
     struct PendingIndexedOpen {
@@ -324,6 +359,7 @@ private:
     void setErrorMessage(const QString &message);
     void updatePlayingState();
     void syncEnginesAfterEdit(bool metadataChanged = false);
+    void syncTunerTuning();
     const Beat *currentCursorBeatPtr() const;
     const Note *currentCursorNotePtr() const;
     void recomputeSearch();
@@ -336,6 +372,7 @@ private:
     TabEditor m_tabEditor;
     MidiEngine m_midiEngine;
     AudioSyncEngine m_audioSyncEngine;
+    TunerEngine m_tunerEngine;
     FilePicker *m_filePicker = nullptr;
     TabDocument m_currentTab;
     int m_activeTrackIndex = 0;

@@ -8,7 +8,8 @@ Popup {
 
     parent: Overlay.overlay
     anchors.centerIn: parent
-    width: Math.min((parent ? parent.width : 800) - 48, 560)
+    width: Math.min((parent ? parent.width : 800) - 48, 600)
+    height: Math.min((parent ? parent.height : 740) - 48, 660)
     modal: true
     focus: true
     padding: 22
@@ -32,9 +33,16 @@ Popup {
         { keys: "Ctrl+N", desc: qsTr("Create new tab") },
         { keys: "Ctrl+O", desc: qsTr("Import Guitar Pro file") },
         { keys: "Ctrl+Z / Ctrl+Shift+Z", desc: qsTr("Undo / Redo (in Edit Mode)") },
+        { keys: "Arrows / Tab", desc: qsTr("Move cursor (in Edit Mode)") },
+        { keys: "0–9", desc: qsTr("Enter fret 0–24 (pitched, Edit Mode)") },
+        { keys: "Alt+1–6 / 1–6", desc: qsTr("Duration: whole to 32nd (pitched / drums)") },
+        { keys: ". / T", desc: qsTr("Toggle dotted / triplet (in Edit Mode)") },
+        { keys: "P H S B V L G", desc: qsTr("PM, H/P, slide, bend, vibrato, tie, ghost") },
+        { keys: "Enter / X", desc: qsTr("Toggle drum hit (drums, Edit Mode)") },
+        { keys: "Delete / Backspace", desc: qsTr("Clear note or mark rest (in Edit Mode)") },
         { keys: "F1 / ?", desc: qsTr("Show shortcuts overlay") },
         { keys: "Escape", desc: qsTr("Close overlay/drawer or exit Edit Mode") },
-        { keys: "Ctrl+Q", desc: qsTr("Quit") }
+        { keys: "Ctrl+Q", desc: qsTr("Quit (prompts if unsaved)") }
     ]
 
     Overlay.modal: Rectangle {
@@ -83,40 +91,47 @@ Popup {
             }
         }
 
-        ColumnLayout {
+        ScrollView {
             Layout.fillWidth: true
-            spacing: 6
+            Layout.fillHeight: true
+            clip: true
+            contentWidth: availableWidth
 
-            Repeater {
-                model: popup.shortcutsModel
-                delegate: RowLayout {
-                    required property var modelData
-                    Layout.fillWidth: true
-                    spacing: 12
+            ColumnLayout {
+                width: parent.width
+                spacing: 6
 
-                    Label {
+                Repeater {
+                    model: popup.shortcutsModel
+                    delegate: RowLayout {
+                        required property var modelData
                         Layout.fillWidth: true
-                        text: modelData.desc
-                        font.pixelSize: 13
-                        color: theme.foreground
-                    }
-
-                    Rectangle {
-                        implicitHeight: 26
-                        implicitWidth: keyLabel.implicitWidth + 16
-                        radius: Math.min(theme.radius, 6)
-                        color: popup.surfaceColor
-                        border.width: 1
-                        border.color: popup.borderColor
+                        spacing: 12
 
                         Label {
-                            id: keyLabel
-                            anchors.centerIn: parent
-                            text: modelData.keys
-                            font.pixelSize: 12
-                            font.family: "monospace"
-                            font.bold: true
-                            color: theme.accent
+                            Layout.fillWidth: true
+                            text: modelData.desc
+                            font.pixelSize: 13
+                            color: theme.foreground
+                        }
+
+                        Rectangle {
+                            implicitHeight: 24
+                            implicitWidth: keyLabel.implicitWidth + 14
+                            radius: Math.min(theme.radius, 6)
+                            color: popup.surfaceColor
+                            border.width: 1
+                            border.color: popup.borderColor
+
+                            Label {
+                                id: keyLabel
+                                anchors.centerIn: parent
+                                text: modelData.keys
+                                font.pixelSize: 11
+                                font.family: "monospace"
+                                font.bold: true
+                                color: theme.accent
+                            }
                         }
                     }
                 }

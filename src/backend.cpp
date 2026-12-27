@@ -43,6 +43,7 @@ Backend::Backend(QObject *parent, FilePicker *filePicker)
     , m_tabEditor(this)
     , m_midiEngine(this)
     , m_audioSyncEngine(this)
+    , m_tunerEngine(this)
     , m_filePicker(filePicker ? filePicker : new PortalFilePicker(this)) {
     connect(&m_library, &Library::favoriteTabsChanged, this, [this]() {
         emit favoriteTabsChanged();
@@ -190,6 +191,12 @@ Backend::Backend(QObject *parent, FilePicker *filePicker)
     });
     connect(&m_audioSyncEngine, &AudioSyncEngine::errorOccurred, this, &Backend::setErrorMessage);
 
+    connect(&m_tunerEngine, &TunerEngine::devicesChanged, this, &Backend::tunerDevicesChanged);
+    connect(&m_tunerEngine, &TunerEngine::modeChanged, this, &Backend::tunerModeChanged);
+    connect(&m_tunerEngine, &TunerEngine::targetStringsChanged, this, &Backend::tunerTargetStringsChanged);
+    connect(&m_tunerEngine, &TunerEngine::readingChanged, this, &Backend::tunerReadingChanged);
+    connect(&m_tunerEngine, &TunerEngine::statusChanged, this, &Backend::tunerStatusChanged);
+
     m_tabIndex.rebuildIndex();
 }
 
@@ -217,6 +224,7 @@ void Backend::showHome() {
         m_midiEngine.pause();
     if (m_audioPlaying)
         m_audioSyncEngine.pause();
+    setTunerOpen(false);
     setCurrentView(QStringLiteral("home"));
 }
 
@@ -321,6 +329,8 @@ bool Backend::deleteLocalTab(const QString &id) {
         m_tabEditor.resetForDocument(m_currentTab);
         m_midiEngine.setDocument(m_currentTab, 0);
         m_audioSyncEngine.setDocument(m_currentTab, 0);
+        setTunerOpen(false);
+        syncTunerTuning();
         emit currentTabChanged();
         emit tracksChanged();
         setCurrentView(QStringLiteral("home"));
@@ -382,6 +392,7 @@ void Backend::setActiveTrackIndex(int index) {
     m_tabEditor.clampCursor(m_currentTab, index);
     m_midiEngine.setActiveTrackIndex(index);
     m_audioSyncEngine.setActiveTrackIndex(index);
+    syncTunerTuning();
     emit activeTrackIndexChanged();
     emit activeTrackTuningChanged();
     emit tracksChanged();
@@ -676,6 +687,7 @@ void Backend::setTransposeSemitones(int semitones) {
     const QString prevEffectiveSource = audioSource();
     m_transposeSemitones = clamped;
     m_midiEngine.setTransposeSemitones(clamped);
+    syncTunerTuning();
     if (prevEffectiveSource != audioSource()) {
         m_audioSyncEngine.cancelDownload();
         if (m_audioPlaying)
@@ -889,6 +901,7 @@ void Backend::syncEnginesAfterEdit(bool metadataChanged) {
         m_gradualStepPercent,
         m_gradualTargetPercent);
     m_audioSyncEngine.seekTo(m_playheadMeasure, m_playheadBeat);
+    syncTunerTuning();
 
     if (metadataChanged)
         emit currentTabChanged();
@@ -1098,13 +1111,43 @@ void Backend::setMixerOpen(bool open) {
         return;
     m_mixerOpen = open;
     emit mixerOpenChanged();
+    if (m_mixerOpen && m_tunerOpen)
+        setTunerOpen(false);
 }
 
 void Backend::setTunerOpen(bool open) {
     if (m_tunerOpen == open)
         return;
     m_tunerOpen = open;
+    if (m_tunerOpen && m_mixerOpen) {
+        m_mixerOpen = false;
+        emit mixerOpenChanged();
+    }
+    if (m_tunerOpen)
+        syncTunerTuning();
+    m_tunerEngine.setActive(m_tunerOpen);
     emit tunerOpenChanged();
+}
+
+void Backend::setTunerMode(const QString &mode) {
+    m_tunerEngine.setMode(mode);
+}
+
+void Backend::setTunerDeviceIndex(int index) {
+    m_tunerEngine.setSelectedDeviceIndex(index);
+}
+
+void Backend::refreshTunerDevices() {
+    m_tunerEngine.refreshInputDevices();
+}
+
+void Backend::syncTunerTuning() {
+    if (m_activeTrackIndex < 0 || m_activeTrackIndex >= m_currentTab.tracks.size()) {
+        m_tunerEngine.setTuning({}, m_transposeSemitones, false);
+        return;
+    }
+    const Track &t = m_currentTab.tracks[m_activeTrackIndex];
+    m_tunerEngine.setTuning(t.tuning, m_transposeSemitones, t.isDrums);
 }
 
 void Backend::setTrackMuted(int trackIndex, bool muted) {
@@ -1269,6 +1312,7 @@ void Backend::openDocument(const TabDocument &doc) {
         m_gradualTargetPercent);
 
     m_library.recordHistory(m_currentTab);
+    syncTunerTuning();
     emit currentTabChanged();
     emit tracksChanged();
     emit activeTrackIndexChanged();

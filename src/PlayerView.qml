@@ -645,6 +645,14 @@ Item {
                 z: 10
                 visible: backend.hasCurrentTab && backend.mixerOpen
             }
+
+            TunerDrawer {
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                anchors.right: parent.right
+                z: 11
+                visible: backend.hasCurrentTab && backend.tunerOpen
+            }
         }
 
         Rectangle {
