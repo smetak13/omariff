@@ -116,7 +116,7 @@ Each task below is designed to be completed by **one fresh agent session** in is
 
 ---
 
-- [ ] **Task 8: Original Audio (YouTube via `yt-dlp`) & `librubberband` Sync Engine**
+- [x] **Task 8: Original Audio (YouTube via `yt-dlp`) & `librubberband` Sync Engine**
   - **Goal**: Play original YouTube audio synced to the tab playhead, with pitch-preserved speed changes and gradual speedup.
   - **Files**: `src/audiosyncengine.{h,cpp}`, wire into `src/backend.{h,cpp}` and `PlayerView.qml`.
   - **Details**:

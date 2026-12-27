@@ -5,6 +5,7 @@
 #include <QVariantList>
 #include <optional>
 
+#include "audiosyncengine.h"
 #include "filepicker.h"
 #include "gpimporter.h"
 #include "library.h"
@@ -49,6 +50,9 @@ class Backend : public QObject {
     Q_PROPERTY(int countInTotalBeats READ countInTotalBeats NOTIFY countInStateChanged)
     Q_PROPERTY(QString audioSource READ audioSource WRITE setAudioSource NOTIFY audioSourceChanged)
     Q_PROPERTY(bool originalAudioLocked READ originalAudioLocked NOTIFY transposeChanged)
+    Q_PROPERTY(bool audioLoading READ audioLoading NOTIFY audioLoadingChanged)
+    Q_PROPERTY(QString audioStatus READ audioStatus NOTIFY audioStatusChanged)
+    Q_PROPERTY(bool hasYoutubeVideoId READ hasYoutubeVideoId NOTIFY currentTabChanged)
     Q_PROPERTY(bool metronomeEnabled READ metronomeEnabled WRITE setMetronomeEnabled NOTIFY metronomeEnabledChanged)
     Q_PROPERTY(int countInBars READ countInBars WRITE setCountInBars NOTIFY countInBarsChanged)
     Q_PROPERTY(bool loopEnabled READ loopEnabled WRITE setLoopEnabled NOTIFY loopChanged)
@@ -107,6 +111,9 @@ public:
     int countInTotalBeats() const { return m_countInTotalBeats; }
     QString audioSource() const { return m_transposeSemitones != 0 ? QStringLiteral("midi") : m_audioSource; }
     bool originalAudioLocked() const { return m_transposeSemitones != 0; }
+    bool audioLoading() const { return m_audioSyncEngine.isLoading(); }
+    QString audioStatus() const { return m_audioSyncEngine.statusMessage(); }
+    bool hasYoutubeVideoId() const { return !m_currentTab.youtubeVideoId.trimmed().isEmpty(); }
     bool metronomeEnabled() const { return m_metronomeEnabled; }
     int countInBars() const { return m_countInBars; }
     bool loopEnabled() const { return m_loopEnabled; }
@@ -128,6 +135,7 @@ public:
     Q_INVOKABLE void showPlayer();
     Q_INVOKABLE void togglePlay();
     Q_INVOKABLE void stopPlayback();
+    Q_INVOKABLE void cancelAudioDownload();
     Q_INVOKABLE void seekTo(int measureIndex, int beatIndex);
     Q_INVOKABLE void jumpToStart();
     Q_INVOKABLE void setAudioSource(const QString &source);
@@ -201,6 +209,8 @@ signals:
     void playheadChanged();
     void countInStateChanged();
     void audioSourceChanged();
+    void audioLoadingChanged();
+    void audioStatusChanged();
     void metronomeEnabledChanged();
     void countInBarsChanged();
     void loopChanged();
@@ -221,6 +231,7 @@ private:
 
     void setCurrentView(const QString &view);
     void setErrorMessage(const QString &message);
+    void updatePlayingState();
     void recomputeSearch();
     void recomputeSelectedBand();
 
@@ -229,11 +240,14 @@ private:
     TabIndex m_tabIndex;
     GpImporter m_gpImporter;
     MidiEngine m_midiEngine;
+    AudioSyncEngine m_audioSyncEngine;
     FilePicker *m_filePicker = nullptr;
     TabDocument m_currentTab;
     int m_activeTrackIndex = 0;
     int m_documentRevision = 0;
     bool m_playing = false;
+    bool m_midiPlaying = false;
+    bool m_audioPlaying = false;
     int m_playheadMeasure = 0;
     int m_playheadBeat = 0;
     bool m_countInActive = false;

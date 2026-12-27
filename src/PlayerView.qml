@@ -191,7 +191,7 @@ Item {
         Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: visible ? 32 : 0
-            visible: backend.hasCurrentTab && (backend.loopStartMeasure >= 0 || backend.editMode)
+            visible: backend.hasCurrentTab && (backend.loopStartMeasure >= 0 || backend.editMode || backend.audioLoading || backend.audioStatus.length > 0 || backend.originalAudioLocked)
             color: Qt.alpha(theme.accent, theme.light ? 0.08 : 0.12)
 
             RowLayout {
@@ -229,6 +229,35 @@ Item {
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                     }
+                }
+
+                Label {
+                    visible: backend.audioStatus.length > 0
+                    text: backend.audioStatus
+                    font.pixelSize: 12
+                    font.bold: backend.audioLoading
+                    color: backend.audioLoading ? theme.accent : root.mutedColor
+                }
+
+                ToolButton {
+                    visible: backend.audioLoading
+                    implicitHeight: 24
+                    focusPolicy: Qt.NoFocus
+                    onClicked: backend.cancelAudioDownload()
+                    contentItem: Label {
+                        text: qsTr("Cancel")
+                        font.pixelSize: 11
+                        color: theme.accent
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                }
+
+                Label {
+                    visible: backend.originalAudioLocked && !backend.audioLoading
+                    text: qsTr("Original audio disabled while transposed — using MIDI")
+                    font.pixelSize: 12
+                    color: root.mutedColor
                 }
 
                 Item { Layout.fillWidth: true }
@@ -383,12 +412,16 @@ Item {
 
                     Button {
                         id: playPauseBtn
-                        text: backend.playing ? qsTr("⏸ Pause") : qsTr("▶ Play")
+                        text: backend.playing
+                            ? qsTr("⏸ Pause")
+                            : (backend.audioLoading && backend.audioSource === "original" ? qsTr("Cancel") : qsTr("▶ Play"))
                         focusPolicy: Qt.NoFocus
                         Material.roundedScale: theme.radius
                         implicitHeight: 34
                         ToolTip.visible: hovered
-                        ToolTip.text: qsTr("Play / Pause (Space)")
+                        ToolTip.text: backend.audioLoading && backend.audioSource === "original"
+                            ? qsTr("Cancel audio download")
+                            : qsTr("Play / Pause (Space)")
                         onClicked: backend.togglePlay()
                         background: Rectangle {
                             implicitWidth: 92
@@ -425,33 +458,48 @@ Item {
                             anchors.centerIn: parent
                             spacing: 2
 
-                            Button {
-                                id: origSourceBtn
-                                text: qsTr("Original")
-                                enabled: !backend.originalAudioLocked
-                                focusPolicy: Qt.NoFocus
+                            Item {
+                                implicitWidth: origSourceBtn.implicitWidth
                                 implicitHeight: 28
-                                ToolTip.visible: hovered && backend.originalAudioLocked
-                                ToolTip.text: qsTr("Original audio requires 0 semitone transpose")
-                                onClicked: backend.setAudioSource("original")
-                                background: Rectangle {
-                                    implicitWidth: 68
+
+                                Button {
+                                    id: origSourceBtn
+                                    anchors.fill: parent
+                                    text: backend.audioLoading ? qsTr("Loading…") : qsTr("Original")
+                                    enabled: !backend.originalAudioLocked
+                                    focusPolicy: Qt.NoFocus
+                                    implicitWidth: Math.max(68, origSourceLabel.implicitWidth + 16)
                                     implicitHeight: 28
-                                    radius: Math.max(0, theme.radius - 2)
-                                    color: backend.audioSource === "original"
-                                        ? theme.accent
-                                        : (origSourceBtn.hovered ? root.surfaceHoverColor : "transparent")
+                                    onClicked: backend.setAudioSource("original")
+                                    background: Rectangle {
+                                        radius: Math.max(0, theme.radius - 2)
+                                        color: backend.audioSource === "original"
+                                            ? theme.accent
+                                            : (origSourceBtn.hovered ? root.surfaceHoverColor : "transparent")
+                                    }
+                                    contentItem: Label {
+                                        id: origSourceLabel
+                                        text: origSourceBtn.text
+                                        font.pixelSize: 12
+                                        font.bold: backend.audioSource === "original"
+                                        color: !origSourceBtn.enabled
+                                            ? Qt.alpha(theme.foreground, 0.35)
+                                            : (backend.audioSource === "original" ? theme.accentForeground : theme.foreground)
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
                                 }
-                                contentItem: Label {
-                                    text: origSourceBtn.text
-                                    font.pixelSize: 12
-                                    font.bold: backend.audioSource === "original"
-                                    color: !origSourceBtn.enabled
-                                        ? Qt.alpha(theme.foreground, 0.35)
-                                        : (backend.audioSource === "original" ? theme.accentForeground : theme.foreground)
-                                    horizontalAlignment: Text.AlignHCenter
-                                    verticalAlignment: Text.AlignVCenter
+
+                                HoverHandler {
+                                    id: origHover
                                 }
+
+                                ToolTip.visible: origHover.hovered
+                                ToolTip.text: backend.originalAudioLocked
+                                    ? qsTr("Original audio requires 0 semitone transpose")
+                                    : (backend.hasYoutubeVideoId
+                                        ? qsTr("Play synced YouTube original audio")
+                                        : qsTr("Search and play original audio via YouTube (yt-dlp)"))
                             }
 
                             Button {

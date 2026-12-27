@@ -41,6 +41,7 @@ Backend::Backend(QObject *parent, FilePicker *filePicker)
     , m_tabIndex(QString(), this)
     , m_gpImporter(this)
     , m_midiEngine(this)
+    , m_audioSyncEngine(this)
     , m_filePicker(filePicker ? filePicker : new PortalFilePicker(this)) {
     connect(&m_library, &Library::favoriteTabsChanged, this, [this]() {
         emit favoriteTabsChanged();
@@ -101,12 +102,12 @@ Backend::Backend(QObject *parent, FilePicker *filePicker)
     });
 
     connect(&m_midiEngine, &MidiEngine::playingChanged, this, [this](bool playing) {
-        if (m_playing == playing)
-            return;
-        m_playing = playing;
-        emit playingChanged();
+        m_midiPlaying = playing;
+        updatePlayingState();
     });
     connect(&m_midiEngine, &MidiEngine::playheadUpdated, this, [this](int measureIndex, int beatIndex) {
+        if (audioSource() != QLatin1String("midi"))
+            return;
         if (m_playheadMeasure == measureIndex && m_playheadBeat == beatIndex)
             return;
         m_playheadMeasure = measureIndex;
@@ -114,6 +115,8 @@ Backend::Backend(QObject *parent, FilePicker *filePicker)
         emit playheadChanged();
     });
     connect(&m_midiEngine, &MidiEngine::countInUpdated, this, [this](bool active, int beat, int total) {
+        if (audioSource() != QLatin1String("midi"))
+            return;
         if (m_countInActive == active && m_countInBeat == beat && m_countInTotalBeats == total)
             return;
         m_countInActive = active;
@@ -122,16 +125,63 @@ Backend::Backend(QObject *parent, FilePicker *filePicker)
         emit countInStateChanged();
     });
     connect(&m_midiEngine, &MidiEngine::speedPercentUpdated, this, [this](int percent) {
+        if (audioSource() != QLatin1String("midi"))
+            return;
         const int clamped = qBound(25, percent, 200);
+        m_audioSyncEngine.setSpeedPercent(clamped);
         if (m_speedPercent == clamped)
             return;
         m_speedPercent = clamped;
         emit speedChanged();
     });
     connect(&m_midiEngine, &MidiEngine::playbackFinished, this, [this]() {
+        if (audioSource() != QLatin1String("midi"))
+            return;
         jumpToStart();
     });
     connect(&m_midiEngine, &MidiEngine::errorOccurred, this, &Backend::setErrorMessage);
+
+    connect(&m_audioSyncEngine, &AudioSyncEngine::playingChanged, this, [this](bool playing) {
+        m_audioPlaying = playing;
+        updatePlayingState();
+    });
+    connect(&m_audioSyncEngine, &AudioSyncEngine::playheadUpdated, this, [this](int measureIndex, int beatIndex) {
+        if (audioSource() != QLatin1String("original"))
+            return;
+        if (m_playheadMeasure == measureIndex && m_playheadBeat == beatIndex)
+            return;
+        m_playheadMeasure = measureIndex;
+        m_playheadBeat = beatIndex;
+        emit playheadChanged();
+    });
+    connect(&m_audioSyncEngine, &AudioSyncEngine::countInUpdated, this, [this](bool active, int beat, int total) {
+        if (audioSource() != QLatin1String("original"))
+            return;
+        if (m_countInActive == active && m_countInBeat == beat && m_countInTotalBeats == total)
+            return;
+        m_countInActive = active;
+        m_countInBeat = beat;
+        m_countInTotalBeats = total;
+        emit countInStateChanged();
+    });
+    connect(&m_audioSyncEngine, &AudioSyncEngine::speedPercentUpdated, this, [this](int percent) {
+        if (audioSource() != QLatin1String("original"))
+            return;
+        const int clamped = qBound(25, percent, 200);
+        m_midiEngine.setSpeedPercent(clamped);
+        if (m_speedPercent == clamped)
+            return;
+        m_speedPercent = clamped;
+        emit speedChanged();
+    });
+    connect(&m_audioSyncEngine, &AudioSyncEngine::loadingChanged, this, &Backend::audioLoadingChanged);
+    connect(&m_audioSyncEngine, &AudioSyncEngine::statusChanged, this, &Backend::audioStatusChanged);
+    connect(&m_audioSyncEngine, &AudioSyncEngine::playbackFinished, this, [this]() {
+        if (audioSource() != QLatin1String("original"))
+            return;
+        jumpToStart();
+    });
+    connect(&m_audioSyncEngine, &AudioSyncEngine::errorOccurred, this, &Backend::setErrorMessage);
 
     m_tabIndex.rebuildIndex();
 }
@@ -155,8 +205,11 @@ QVariantList Backend::tuningPresets() const {
 }
 
 void Backend::showHome() {
-    if (m_playing)
+    m_audioSyncEngine.cancelDownload();
+    if (m_midiPlaying)
         m_midiEngine.pause();
+    if (m_audioPlaying)
+        m_audioSyncEngine.pause();
     setCurrentView(QStringLiteral("home"));
 }
 
@@ -251,8 +304,10 @@ bool Backend::deleteLocalTab(const QString &id) {
     }
     if (m_currentTab.isValid() && m_currentTab.id == id) {
         m_midiEngine.stop();
+        m_audioSyncEngine.stop();
         m_currentTab = TabDocument{};
         m_midiEngine.setDocument(m_currentTab, 0);
+        m_audioSyncEngine.setDocument(m_currentTab, 0);
         emit currentTabChanged();
         emit tracksChanged();
         setCurrentView(QStringLiteral("home"));
@@ -312,6 +367,7 @@ void Backend::setActiveTrackIndex(int index) {
     m_activeTrackIndex = index;
     ++m_documentRevision;
     m_midiEngine.setActiveTrackIndex(index);
+    m_audioSyncEngine.setActiveTrackIndex(index);
     emit activeTrackIndexChanged();
     emit activeTrackTuningChanged();
     emit documentRevisionChanged();
@@ -356,24 +412,41 @@ void Backend::togglePlay() {
     if (!m_currentTab.isValid())
         return;
     if (m_playing) {
-        m_midiEngine.pause();
+        if (m_midiPlaying)
+            m_midiEngine.pause();
+        if (m_audioPlaying)
+            m_audioSyncEngine.pause();
         return;
     }
     if (audioSource() == QLatin1String("original")) {
-        setErrorMessage(QStringLiteral("Original audio sync is not available yet — switch to MIDI."));
+        if (m_audioSyncEngine.isLoading()) {
+            m_audioSyncEngine.cancelDownload();
+            return;
+        }
+        clearError();
+        if (m_midiPlaying)
+            m_midiEngine.pause();
+        m_audioSyncEngine.play();
         return;
     }
     clearError();
+    m_audioSyncEngine.cancelDownload();
+    if (m_audioPlaying)
+        m_audioSyncEngine.pause();
     m_midiEngine.play();
 }
 
 void Backend::stopPlayback() {
     m_midiEngine.stop();
-    const bool wasPlaying = m_playing;
-    m_playing = false;
-    if (wasPlaying)
-        emit playingChanged();
+    m_audioSyncEngine.stop();
+    m_midiPlaying = false;
+    m_audioPlaying = false;
+    updatePlayingState();
     jumpToStart();
+}
+
+void Backend::cancelAudioDownload() {
+    m_audioSyncEngine.cancelDownload();
 }
 
 void Backend::seekTo(int measureIndex, int beatIndex) {
@@ -386,6 +459,7 @@ void Backend::seekTo(int measureIndex, int beatIndex) {
     const int beatCount = static_cast<int>(t.measures[clampedMeasure].beats.size());
     const int clampedBeat = beatCount > 0 ? qBound(0, beatIndex, beatCount - 1) : 0;
     m_midiEngine.seekTo(clampedMeasure, clampedBeat);
+    m_audioSyncEngine.seekTo(clampedMeasure, clampedBeat);
     if (m_playheadMeasure == clampedMeasure && m_playheadBeat == clampedBeat)
         return;
     m_playheadMeasure = clampedMeasure;
@@ -406,6 +480,18 @@ void Backend::setAudioSource(const QString &source) {
         return;
     if (m_audioSource == normalized)
         return;
+
+    if (normalized == QLatin1String("midi")) {
+        m_audioSyncEngine.cancelDownload();
+        if (m_audioPlaying)
+            m_audioSyncEngine.pause();
+        m_midiEngine.seekTo(m_playheadMeasure, m_playheadBeat);
+    } else {
+        if (m_midiPlaying)
+            m_midiEngine.pause();
+        m_audioSyncEngine.seekTo(m_playheadMeasure, m_playheadBeat);
+    }
+
     m_audioSource = normalized;
     emit audioSourceChanged();
 }
@@ -415,6 +501,7 @@ void Backend::setMetronomeEnabled(bool enabled) {
         return;
     m_metronomeEnabled = enabled;
     m_midiEngine.setMetronomeEnabled(enabled);
+    m_audioSyncEngine.setMetronomeEnabled(enabled);
     emit metronomeEnabledChanged();
 }
 
@@ -424,6 +511,7 @@ void Backend::setCountInBars(int bars) {
         return;
     m_countInBars = normalized;
     m_midiEngine.setCountInBars(normalized);
+    m_audioSyncEngine.setCountInBars(normalized);
     emit countInBarsChanged();
 }
 
@@ -441,6 +529,7 @@ void Backend::setLoopEnabled(bool enabled) {
         return;
     m_loopEnabled = enabled;
     m_midiEngine.setLoopState(m_loopEnabled, m_loopStartMeasure, m_loopEndMeasure);
+    m_audioSyncEngine.setLoopState(m_loopEnabled, m_loopStartMeasure, m_loopEndMeasure);
     emit loopChanged();
 }
 
@@ -460,6 +549,7 @@ void Backend::setLoopRange(int startMeasure, int endMeasure) {
     m_loopEndMeasure = b;
     m_loopEnabled = true;
     m_midiEngine.setLoopState(m_loopEnabled, m_loopStartMeasure, m_loopEndMeasure);
+    m_audioSyncEngine.setLoopState(m_loopEnabled, m_loopStartMeasure, m_loopEndMeasure);
     emit loopChanged();
 }
 
@@ -470,6 +560,7 @@ void Backend::clearLoopRange() {
     m_loopStartMeasure = -1;
     m_loopEndMeasure = -1;
     m_midiEngine.setLoopState(false, -1, -1);
+    m_audioSyncEngine.setLoopState(false, -1, -1);
     emit loopChanged();
 }
 
@@ -479,6 +570,7 @@ void Backend::setSpeedPercent(int percent) {
         return;
     m_speedPercent = clamped;
     m_midiEngine.setSpeedPercent(clamped);
+    m_audioSyncEngine.setSpeedPercent(clamped);
     emit speedChanged();
 }
 
@@ -487,6 +579,11 @@ void Backend::setGradualSpeedupEnabled(bool enabled) {
         return;
     m_gradualSpeedupEnabled = enabled;
     m_midiEngine.setGradualSpeedup(
+        m_gradualSpeedupEnabled,
+        m_gradualStartPercent,
+        m_gradualStepPercent,
+        m_gradualTargetPercent);
+    m_audioSyncEngine.setGradualSpeedup(
         m_gradualSpeedupEnabled,
         m_gradualStartPercent,
         m_gradualStepPercent,
@@ -508,6 +605,11 @@ void Backend::setGradualStartPercent(int percent) {
         m_gradualStartPercent,
         m_gradualStepPercent,
         m_gradualTargetPercent);
+    m_audioSyncEngine.setGradualSpeedup(
+        m_gradualSpeedupEnabled,
+        m_gradualStartPercent,
+        m_gradualStepPercent,
+        m_gradualTargetPercent);
     if (m_gradualSpeedupEnabled && !m_playing)
         setSpeedPercent(m_gradualStartPercent);
     emit gradualSpeedupChanged();
@@ -519,6 +621,11 @@ void Backend::setGradualStepPercent(int percent) {
         return;
     m_gradualStepPercent = clamped;
     m_midiEngine.setGradualSpeedup(
+        m_gradualSpeedupEnabled,
+        m_gradualStartPercent,
+        m_gradualStepPercent,
+        m_gradualTargetPercent);
+    m_audioSyncEngine.setGradualSpeedup(
         m_gradualSpeedupEnabled,
         m_gradualStartPercent,
         m_gradualStepPercent,
@@ -538,6 +645,11 @@ void Backend::setGradualTargetPercent(int percent) {
         m_gradualStartPercent,
         m_gradualStepPercent,
         m_gradualTargetPercent);
+    m_audioSyncEngine.setGradualSpeedup(
+        m_gradualSpeedupEnabled,
+        m_gradualStartPercent,
+        m_gradualStepPercent,
+        m_gradualTargetPercent);
     emit gradualSpeedupChanged();
 }
 
@@ -548,6 +660,12 @@ void Backend::setTransposeSemitones(int semitones) {
     const QString prevEffectiveSource = audioSource();
     m_transposeSemitones = clamped;
     m_midiEngine.setTransposeSemitones(clamped);
+    if (prevEffectiveSource != audioSource()) {
+        m_audioSyncEngine.cancelDownload();
+        if (m_audioPlaying)
+            m_audioSyncEngine.pause();
+        m_midiEngine.seekTo(m_playheadMeasure, m_playheadBeat);
+    }
     emit transposeChanged();
     emit activeTrackTuningChanged();
     if (prevEffectiveSource != audioSource())
@@ -695,6 +813,8 @@ void Backend::openDocument(const TabDocument &doc) {
     m_activeTrackIndex = defaultTrackIndex(m_currentTab);
     ++m_documentRevision;
     m_playing = false;
+    m_midiPlaying = false;
+    m_audioPlaying = false;
     m_playheadMeasure = 0;
     m_playheadBeat = 0;
     m_countInActive = false;
@@ -713,6 +833,17 @@ void Backend::openDocument(const TabDocument &doc) {
     m_midiEngine.setCountInBars(m_countInBars);
     m_midiEngine.setLoopState(false, -1, -1);
     m_midiEngine.setGradualSpeedup(
+        m_gradualSpeedupEnabled,
+        m_gradualStartPercent,
+        m_gradualStepPercent,
+        m_gradualTargetPercent);
+
+    m_audioSyncEngine.setDocument(m_currentTab, m_activeTrackIndex);
+    m_audioSyncEngine.setSpeedPercent(m_speedPercent);
+    m_audioSyncEngine.setMetronomeEnabled(m_metronomeEnabled);
+    m_audioSyncEngine.setCountInBars(m_countInBars);
+    m_audioSyncEngine.setLoopState(false, -1, -1);
+    m_audioSyncEngine.setGradualSpeedup(
         m_gradualSpeedupEnabled,
         m_gradualStartPercent,
         m_gradualStepPercent,
@@ -746,6 +877,14 @@ void Backend::setErrorMessage(const QString &message) {
         return;
     m_errorMessage = message;
     emit errorMessageChanged();
+}
+
+void Backend::updatePlayingState() {
+    const bool nextPlaying = m_midiPlaying || m_audioPlaying;
+    if (m_playing == nextPlaying)
+        return;
+    m_playing = nextPlaying;
+    emit playingChanged();
 }
 
 void Backend::recomputeSearch() {
