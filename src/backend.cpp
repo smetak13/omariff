@@ -423,7 +423,6 @@ void Backend::setActiveTrackIndex(int index) {
     syncTunerTuning();
     emit activeTrackIndexChanged();
     emit activeTrackTuningChanged();
-    emit tracksChanged();
     emit documentRevisionChanged();
     emit editorStateChanged();
 }

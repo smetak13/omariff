@@ -295,6 +295,19 @@ Item {
                     textRole: "name"
                     currentIndex: backend.activeTrackIndex
                     onActivated: index => backend.setActiveTrackIndex(index)
+                    Connections {
+                        target: backend
+                        function onActiveTrackIndexChanged() {
+                            if (trackSelector.currentIndex !== backend.activeTrackIndex)
+                                trackSelector.currentIndex = backend.activeTrackIndex
+                        }
+                        function onCurrentTabChanged() {
+                            trackSelector.currentIndex = backend.activeTrackIndex
+                        }
+                        function onTracksChanged() {
+                            trackSelector.currentIndex = backend.activeTrackIndex
+                        }
+                    }
                     background: Rectangle {
                         radius: 16
                         color: trackSelector.hovered ? win.cardHoverColor : win.cardColor

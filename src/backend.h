@@ -134,14 +134,14 @@ public:
     bool tabsFolderAvailable() const { return m_tabIndex.tabsFolderAvailable(); }
     QString searchQuery() const { return m_searchQuery; }
     QString searchScope() const { return m_searchScope; }
-    void setSearchScope(const QString &scope);
+    Q_INVOKABLE void setSearchScope(const QString &scope);
     QVariantList searchBands() const { return m_searchBands; }
     QVariantList searchSongs() const { return m_searchSongs; }
     QString selectedBandName() const { return m_selectedBandName; }
     QString selectedBandKey() const { return m_selectedBandKey; }
     QVariantList selectedBandSongs() const { return m_selectedBandSongs; }
     int activeTrackIndex() const { return m_activeTrackIndex; }
-    void setActiveTrackIndex(int index);
+    Q_INVOKABLE void setActiveTrackIndex(int index);
     QVariantList currentTracks() const;
     int documentRevision() const { return m_documentRevision; }
     bool playing() const { return m_playing; }
