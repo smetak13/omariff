@@ -39,8 +39,9 @@ Each task below is designed to be completed by **one fresh agent session** in is
     - Add `createBlankDocument(title, artist, tempo, timeSigNum, timeSigDen, instrument, tuning, isDrums)` generating 4 empty measures.
     - Implement `Library`:
       - Reads/writes `~/.local/share/omariff/tabs/<id>.json` atomically via `QSaveFile` (`setDirectWriteFallback(false)`).
-      - Maintains `~/.local/share/omariff/history.json` capped at the **10 most recently opened tabs** (deduplicated by `id`, most recent first).
-      - Exposes `myTabs` and `recentTabs` (`QVariantList` with `NOTIFY` signals) and `openLocalTab`, `saveCurrentTab`, `deleteLocalTab`, `createNewTab` via `Backend`.
+      - Supports `isFavorite` (starring any tab copies it locally into `tabs/` so it appears in **Favorites** offline) and `isCustom` (created, imported, or edited tabs appear in **My Tabs**).
+      - Maintains `~/.local/share/omariff/history.json` capped at the **10 most recently viewed tabs** (deduplicated by `id`, most recent first).
+      - Exposes `favoriteTabs`, `myTabs`, and `recentTabs` (`QVariantList` with `NOTIFY` signals) and `openLocalTab`, `toggleFavorite`, `saveCurrentTab`, `deleteLocalTab`, `createNewTab` via `Backend`.
   - **Verify**: `bin/build` clean.
 
 ---
@@ -49,9 +50,9 @@ Each task below is designed to be completed by **one fresh agent session** in is
   - **Goal**: Build the full-width Home view, navigation between Home and Player views, `Ctrl+K` quick-search overlay, New Tab dialog, and `F1`/`?` shortcuts overlay.
   - **Files**: `src/Main.qml`, `src/HomeView.qml`, `src/QuickSearchOverlay.qml`, `src/ShortcutsOverlay.qml`, `src/NewTabDialog.qml`, `src/resources.qrc`.
   - **Details**:
-    - `HomeView.qml`: Top search bar (for Songsterr search, wired in Task 4), action buttons (`New Tab`, `Import GP`), **Recent Tabs** section (up to 10 items), and **My Tabs** section (with open & delete confirmation).
+    - `HomeView.qml`: Top search bar (for Songsterr search, wired in Task 4), action buttons (`New Tab`, `Import GP`), **Recent Tabs** section (last 10 viewed), **Favorites** section (starred local copies), and **My Tabs** section (saved/edited/created tabs with open, favorite toggle, and delete confirmation).
     - `NewTabDialog.qml`: Title, artist, tempo, time signature, instrument preset (Guitar / Bass / Drums), tuning preset.
-    - `QuickSearchOverlay.qml`: `Ctrl+K` modal popup filtering My Tabs + Recent 10 + online results (hooked to Songsterr in Task 4).
+    - `QuickSearchOverlay.qml`: `Ctrl+K` modal popup filtering Favorites + My Tabs + Recent 10 + online results (hooked to Songsterr in Task 4).
     - `ShortcutsOverlay.qml`: `F1` / `?` overlay showing the keyboard shortcuts table from `SPEC.md`.
     - Respect Omarchy UI conventions: `theme.radius`, `Material.roundedScale: theme.radius`, `theme.accentForeground`, single-key shortcuts disabled when text fields have focus.
   - **Verify**: `bin/build`, `qmllint`, `omarchy agent look app -- ./build/omariff` (dark + `--theme catppuccin-latte` + `--keys "F1"`).
@@ -98,7 +99,7 @@ Each task below is designed to be completed by **one fresh agent session** in is
       - Highlights active playhead beat and auto-scrolls the `Flickable` smoothly as playback advances.
       - Supports mouse click to seek to a measure/beat, and **mouse drag across measures** to set whole-measure loop selection (`loopStartMeasure`..`loopEndMeasure`) with accent highlight.
     - `PlayerView.qml`:
-      - Top bar: Back to Home, Song Title / Artist, Track selector dropdown, Mixer button, Edit Mode toggle (`E`), Tuner toggle (`T`), Save button (`Ctrl+S`).
+      - Top bar: Back to Home, Song Title / Artist, Track selector dropdown, Mixer button, Favorite (`★`) toggle button, Edit Mode toggle (`E`), Tuner toggle (`T`), Save button (`Ctrl+S`).
       - Bottom transport/practice bar: Play/Pause (`Space`), Stop, Audio source toggle (`Original` / `MIDI`), Metronome toggle (`M`), Count-in selector (`Off` / `1 bar` / `2 bars`), Loop toggle (`L`), Speed control (`25%`–`200%`) + Gradual Speedup popover (`Start %`, `+Step %`, `Target %`), Transpose control (`-12`..`+12` with tuning label).
   - **Verify**: `bin/build`, `qmllint`, `omarchy agent look app -- ./build/omariff` (dark + light themes).
 

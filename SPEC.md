@@ -58,6 +58,8 @@ Every tab — whether fetched from Songsterr, imported from Guitar Pro, or creat
   "title": "Song Title",
   "artist": "Artist Name",
   "source": "local | songsterr | imported",
+  "isFavorite": false,
+  "isCustom": false,
   "songsterrSongId": 0,
   "songsterrRevisionId": 0,
   "youtubeVideoId": "",
@@ -117,13 +119,14 @@ Every tab — whether fetched from Songsterr, imported from Guitar Pro, or creat
 
 ### 5.1 Home Screen & Navigation
 
-- Opens into a full-width **Home View** containing:
+- **Home View** contains:
   - **Songsterr Search Bar** (live/submit search with artist, title, available instrument badges).
-  - **Recent Tabs (last 10)** — includes opened Songsterr tabs, imported GP files, and local tabs.
-  - **My Tabs** — all user-saved and user-created local tabs (with open / delete actions).
+  - **Recent Tabs (last 10)** — the 10 last viewed tabs (Songsterr, imported GP files, favorites, or local tabs).
+  - **Favorites** — any tab the user starred/favorited (automatically copied and stored locally in `~/.local/share/omariff/tabs/` for offline access).
+  - **My Tabs** — user-created tabs, imported GP files, and user-edited copies of Songsterr tabs (with open, favorite toggle, and delete actions).
   - **New Tab** button (dialog: title, artist, tempo, time signature, initial instrument + tuning) and **Import GP** button.
-- Clicking any tab opens the full-width **Player / Editor View**.
-- **Back to Home** button and **`Ctrl+K` Quick Switcher Overlay** (searches My Tabs, Recent 10, and Songsterr from anywhere).
+- Clicking any tab opens the full-width **Player / Editor View** (with a **Favorite ★** toggle button in the top bar).
+- **Back to Home** button and **`Ctrl+K` Quick Switcher Overlay** (searches Favorites, My Tabs, Recent 10, and Songsterr from anywhere).
 
 ### 5.2 Tab Sources & Importers
 
