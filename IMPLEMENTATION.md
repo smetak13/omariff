@@ -102,7 +102,7 @@ Each task below is designed to be completed by **one fresh agent session** in is
 
 ---
 
-- [ ] **Task 7: MIDI Playback Engine, Track Mixer & Practice Controls**
+- [x] **Task 7: MIDI Playback Engine, Track Mixer & Practice Controls**
   - **Goal**: Implement sample-accurate FluidSynth MIDI playback, track mixer, metronome, count-in, looping, speed, gradual speedup, and transpose.
   - **Files**: `src/midiengine.{h,cpp}`, `src/TrackMixerDrawer.qml`, wire into `src/backend.{h,cpp}` and `PlayerView.qml`.
   - **Details**:

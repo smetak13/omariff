@@ -8,6 +8,7 @@
 #include "filepicker.h"
 #include "gpimporter.h"
 #include "library.h"
+#include "midiengine.h"
 #include "tabindex.h"
 #include "tabmodel.h"
 
@@ -38,11 +39,14 @@ class Backend : public QObject {
     Q_PROPERTY(QString selectedBandKey READ selectedBandKey NOTIFY selectedBandChanged)
     Q_PROPERTY(QVariantList selectedBandSongs READ selectedBandSongs NOTIFY selectedBandChanged)
     Q_PROPERTY(int activeTrackIndex READ activeTrackIndex WRITE setActiveTrackIndex NOTIFY activeTrackIndexChanged)
-    Q_PROPERTY(QVariantList currentTracks READ currentTracks NOTIFY currentTabChanged)
+    Q_PROPERTY(QVariantList currentTracks READ currentTracks NOTIFY tracksChanged)
     Q_PROPERTY(int documentRevision READ documentRevision NOTIFY documentRevisionChanged)
     Q_PROPERTY(bool playing READ playing NOTIFY playingChanged)
     Q_PROPERTY(int playheadMeasure READ playheadMeasure NOTIFY playheadChanged)
     Q_PROPERTY(int playheadBeat READ playheadBeat NOTIFY playheadChanged)
+    Q_PROPERTY(bool countInActive READ countInActive NOTIFY countInStateChanged)
+    Q_PROPERTY(int countInBeat READ countInBeat NOTIFY countInStateChanged)
+    Q_PROPERTY(int countInTotalBeats READ countInTotalBeats NOTIFY countInStateChanged)
     Q_PROPERTY(QString audioSource READ audioSource WRITE setAudioSource NOTIFY audioSourceChanged)
     Q_PROPERTY(bool originalAudioLocked READ originalAudioLocked NOTIFY transposeChanged)
     Q_PROPERTY(bool metronomeEnabled READ metronomeEnabled WRITE setMetronomeEnabled NOTIFY metronomeEnabledChanged)
@@ -98,6 +102,9 @@ public:
     bool playing() const { return m_playing; }
     int playheadMeasure() const { return m_playheadMeasure; }
     int playheadBeat() const { return m_playheadBeat; }
+    bool countInActive() const { return m_countInActive; }
+    int countInBeat() const { return m_countInBeat; }
+    int countInTotalBeats() const { return m_countInTotalBeats; }
     QString audioSource() const { return m_transposeSemitones != 0 ? QStringLiteral("midi") : m_audioSource; }
     bool originalAudioLocked() const { return m_transposeSemitones != 0; }
     bool metronomeEnabled() const { return m_metronomeEnabled; }
@@ -138,6 +145,10 @@ public:
     Q_INVOKABLE void setEditMode(bool enabled);
     Q_INVOKABLE void setMixerOpen(bool open);
     Q_INVOKABLE void setTunerOpen(bool open);
+    Q_INVOKABLE void setTrackMuted(int trackIndex, bool muted);
+    Q_INVOKABLE void setTrackSolo(int trackIndex, bool solo);
+    Q_INVOKABLE void setTrackVolume(int trackIndex, double volume);
+    Q_INVOKABLE void resetMixer();
     Q_INVOKABLE bool openLocalTab(const QString &id);
     Q_INVOKABLE void openIndexedTab(const QString &id,
                                     const QString &filePath,
@@ -184,9 +195,11 @@ signals:
     void searchResultsChanged();
     void selectedBandChanged();
     void activeTrackIndexChanged();
+    void tracksChanged();
     void documentRevisionChanged();
     void playingChanged();
     void playheadChanged();
+    void countInStateChanged();
     void audioSourceChanged();
     void metronomeEnabledChanged();
     void countInBarsChanged();
@@ -215,6 +228,7 @@ private:
     Library m_library;
     TabIndex m_tabIndex;
     GpImporter m_gpImporter;
+    MidiEngine m_midiEngine;
     FilePicker *m_filePicker = nullptr;
     TabDocument m_currentTab;
     int m_activeTrackIndex = 0;
@@ -222,6 +236,9 @@ private:
     bool m_playing = false;
     int m_playheadMeasure = 0;
     int m_playheadBeat = 0;
+    bool m_countInActive = false;
+    int m_countInBeat = 0;
+    int m_countInTotalBeats = 0;
     QString m_audioSource = QStringLiteral("midi");
     bool m_metronomeEnabled = false;
     int m_countInBars = 0;

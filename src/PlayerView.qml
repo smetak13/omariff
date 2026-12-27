@@ -345,6 +345,14 @@ Item {
                     }
                 }
             }
+
+            TrackMixerDrawer {
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                anchors.right: parent.right
+                z: 10
+                visible: backend.hasCurrentTab && backend.mixerOpen
+            }
         }
 
         Rectangle {
@@ -513,6 +521,23 @@ Item {
                     }
 
                     Item { Layout.fillWidth: true }
+
+                    Rectangle {
+                        visible: backend.countInActive
+                        implicitHeight: 24
+                        implicitWidth: countInBadgeLabel.implicitWidth + 16
+                        radius: theme.radius
+                        color: theme.accent
+
+                        Label {
+                            id: countInBadgeLabel
+                            anchors.centerIn: parent
+                            text: qsTr("Count-in %1/%2").arg(backend.countInBeat).arg(backend.countInTotalBeats)
+                            font.pixelSize: 11
+                            font.bold: true
+                            color: theme.accentForeground
+                        }
+                    }
 
                     Label {
                         text: qsTr("Bar %1 · Beat %2").arg(backend.playheadMeasure + 1).arg(backend.playheadBeat + 1)
