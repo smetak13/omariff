@@ -130,7 +130,8 @@ Every tab — whether fetched from Songsterr, imported from Guitar Pro, or creat
 
 ### 5.2 Tab Sources & Importers
 
-1. **Songsterr Online Provider**:
+1. **Songsterr Online Provider** *(TBD — revisit later)*:
+   - **Known blocker**: Songsterr currently blocks non-browser clients on `/api/*` with `ERR_ACCESS_POLICY`. Keep the client code as-is for now and decide on an alternative online tab source or workflow later.
    - Search: `GET https://www.songsterr.com/api/songs?pattern=<query>`
    - Metadata: `GET https://www.songsterr.com/api/meta/<songId>` (resolves `revisionId`, `image`, tracks).
    - Track data: Fetch Songsterr CDN JSON chunks per track and convert measures, beats, notes, tunings, tempos, and techniques into `TabDocument`.

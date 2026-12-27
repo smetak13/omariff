@@ -71,6 +71,7 @@ Each task below is designed to be completed by **one fresh agent session** in is
       3. `GET https://www.songsterr.com/api/video-points/<songId>/<revisionId>/list` -> populate `youtubeVideoId` and `syncPoints`.
     - Parse measures, beats, durations, dots, tuplets, rests, notes, fret/string, techniques (`hp`, `slide`, `bend`, `vibrato`, `tie`, `ghost`, `palmMute`), drum tracks (map GM notes to the 6 drum lanes), and tunings into `TabDocument`.
     - Opening a Songsterr tab caches its normalized JSON and records it in Recent 10 History, then opens the Player view (defaulting to the first guitar track if present).
+  - **Note (revisit later)**: Songsterr currently rejects non-browser requests on `/api/*` with `ERR_ACCESS_POLICY`. Kept as-is for now; revisit online tab sourcing later.
   - **Verify**: `bin/build`, `qmllint`.
 
 ---
