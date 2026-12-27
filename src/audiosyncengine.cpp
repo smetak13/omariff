@@ -12,6 +12,7 @@
 #include <QIODevice>
 #include <QMediaDevices>
 #include <QMetaObject>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QUuid>
 #include <QVector>
@@ -77,6 +78,15 @@ QString extractLastErrorLine(const QString &stderrText) {
             return line;
     }
     return {};
+}
+
+QString stripVersionSuffix(const QString &title) {
+    static const QRegularExpression kVersionSuffix(
+        QStringLiteral(R"(\s*\((?:ver(?:sion)?\.?\s*)?\d+\)\s*$)"),
+        QRegularExpression::CaseInsensitiveOption);
+    QString out = title.trimmed();
+    out.remove(kVersionSuffix);
+    return out.trimmed();
 }
 
 struct MeasureTimeline {
@@ -1484,7 +1494,7 @@ QString AudioSyncEngine::computeCacheKey() const {
         return videoId;
 
     const QString artist = m_doc.artist.trimmed().toLower();
-    const QString title = m_doc.title.trimmed().toLower();
+    const QString title = stripVersionSuffix(m_doc.title).toLower();
     if (artist.isEmpty() && title.isEmpty())
         return {};
 
@@ -1520,7 +1530,7 @@ void AudioSyncEngine::startDownloadAndDecode() {
         target = QStringLiteral("https://www.youtube.com/watch?v=%1").arg(videoId);
         setStatus(QStringLiteral("Downloading original audio from YouTube…"));
     } else {
-        const QString query = QStringLiteral("%1 %2 audio").arg(m_doc.artist.trimmed(), m_doc.title.trimmed()).trimmed();
+        const QString query = QStringLiteral("%1 %2 audio").arg(m_doc.artist.trimmed(), stripVersionSuffix(m_doc.title)).trimmed();
         target = QStringLiteral("ytsearch1:%1").arg(query);
         setStatus(QStringLiteral("Searching and downloading audio from YouTube…"));
     }

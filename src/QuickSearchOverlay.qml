@@ -77,7 +77,7 @@ Popup {
                     continue
                 seen[s.id] = true
                 result.push({
-                    kind: s.isLocal ? "local" : "indexed",
+                    kind: (s.filePath && s.filePath.length > 0) ? "indexed" : "local",
                     id: s.id,
                     filePath: s.filePath || "",
                     artistKey: "",

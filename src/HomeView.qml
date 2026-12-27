@@ -34,10 +34,10 @@ Item {
     function openSongEntry(entry) {
         if (!entry)
             return
-        if (entry.isLocal)
-            backend.openLocalTab(entry.id)
+        if (entry.filePath && entry.filePath.length > 0)
+            backend.openIndexedTab(entry.id, entry.filePath, entry.title || "", entry.artist || "")
         else
-            backend.openIndexedTab(entry.id, entry.filePath || "", entry.title || "", entry.artist || "")
+            backend.openLocalTab(entry.id)
     }
 
     function scrollToSection(section) {

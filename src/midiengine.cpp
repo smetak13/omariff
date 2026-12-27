@@ -1020,8 +1020,9 @@ qint64 MidiWorker::renderFrames(float *interleavedOut, qint64 maxFrames) {
             if (loopActive) {
                 allNotesOff();
                 const double overshoot = targetQn - boundaryQn;
-                m_positionQn = m_measures[m_loopStartMeasure].startQn + overshoot;
-                resetPlaybackCursorsForPosition(m_positionQn);
+                const double loopStartQn = m_measures[m_loopStartMeasure].startQn;
+                m_positionQn = loopStartQn + overshoot;
+                resetPlaybackCursorsForPosition(loopStartQn);
 
                 if (m_gradualSpeedupEnabled && m_speedPercent < m_gradualTargetPercent) {
                     m_speedPercent = qMin(m_gradualTargetPercent, m_speedPercent + m_gradualStepPercent);

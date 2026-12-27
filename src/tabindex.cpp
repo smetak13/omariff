@@ -342,23 +342,35 @@ TabIndex::SearchResults TabIndex::search(const QString &query,
             return combinedScore + bonus;
         };
 
+        QHash<QString, const IndexedSong *> indexedById;
+        indexedById.reserve(m_songs.size());
+        for (const IndexedSong &song : m_songs)
+            indexedById.insert(song.id, &song);
+
         QVector<SongCandidate> ranked;
 
         for (const LibraryEntry &e : localEntries) {
-            const QString titleNorm = normalizeForSearch(e.title);
-            const QString artistNorm = normalizeForSearch(e.artist);
-            const QString combinedNorm = artistNorm.isEmpty()
-                ? titleNorm
-                : (artistNorm + QLatin1Char(' ') + titleNorm);
+            const IndexedSong *indexed = (!e.isCustom && e.source == QLatin1String("tabs-folder"))
+                ? indexedById.value(e.id, nullptr)
+                : nullptr;
+            const QString displayTitle = indexed ? indexed->title : e.title;
+            const QString displayArtist = indexed ? indexed->artist : e.artist;
+            const QString titleNorm = indexed ? indexed->titleNorm : normalizeForSearch(displayTitle);
+            const QString artistNorm = indexed ? indexed->artistNorm : normalizeForSearch(displayArtist);
+            const QString combinedNorm = indexed
+                ? indexed->combinedNorm
+                : (artistNorm.isEmpty() ? titleNorm : (artistNorm + QLatin1Char(' ') + titleNorm));
             const int s = scoreSong(titleNorm, artistNorm, combinedNorm);
             if (s < 0)
                 continue;
 
             QVariantMap m = e.toVariantMap();
+            m.insert(QStringLiteral("title"), displayTitle);
+            m.insert(QStringLiteral("artist"), displayArtist);
             m.insert(QStringLiteral("isLocal"), true);
-            m.insert(QStringLiteral("filePath"), QString());
-            m.insert(QStringLiteral("format"), QStringLiteral("LOCAL"));
-            ranked.append(SongCandidate{std::move(m), e.title, s + 30, true});
+            m.insert(QStringLiteral("filePath"), indexed ? indexed->filePath : QString());
+            m.insert(QStringLiteral("format"), indexed ? indexed->format : QStringLiteral("LOCAL"));
+            ranked.append(SongCandidate{std::move(m), displayTitle, s + 30, true});
         }
 
         for (const IndexedSong &song : m_songs) {
@@ -405,6 +417,11 @@ QVariantList TabIndex::songsForBand(const QString &artistKey,
     if (normKey.isEmpty())
         return {};
 
+    QHash<QString, const IndexedSong *> indexedById;
+    indexedById.reserve(m_songs.size());
+    for (const IndexedSong &song : m_songs)
+        indexedById.insert(song.id, &song);
+
     QSet<QString> seenIds;
     struct BandSong {
         QString title;
@@ -413,14 +430,22 @@ QVariantList TabIndex::songsForBand(const QString &artistKey,
     QVector<BandSong> items;
 
     for (const LibraryEntry &e : localEntries) {
-        if (normalizeForSearch(e.artist) != normKey)
+        const IndexedSong *indexed = (!e.isCustom && e.source == QLatin1String("tabs-folder"))
+            ? indexedById.value(e.id, nullptr)
+            : nullptr;
+        const QString effectiveArtistNorm = indexed ? indexed->artistNorm : normalizeForSearch(e.artist);
+        if (effectiveArtistNorm != normKey)
             continue;
         seenIds.insert(e.id);
+        const QString displayTitle = indexed ? indexed->title : e.title;
+        const QString displayArtist = indexed ? indexed->artist : e.artist;
         QVariantMap m = e.toVariantMap();
+        m.insert(QStringLiteral("title"), displayTitle);
+        m.insert(QStringLiteral("artist"), displayArtist);
         m.insert(QStringLiteral("isLocal"), true);
-        m.insert(QStringLiteral("filePath"), QString());
-        m.insert(QStringLiteral("format"), QStringLiteral("LOCAL"));
-        items.append(BandSong{e.title, std::move(m)});
+        m.insert(QStringLiteral("filePath"), indexed ? indexed->filePath : QString());
+        m.insert(QStringLiteral("format"), indexed ? indexed->format : QStringLiteral("LOCAL"));
+        items.append(BandSong{displayTitle, std::move(m)});
     }
 
     for (const IndexedBand &b : m_bands) {

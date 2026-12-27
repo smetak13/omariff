@@ -81,9 +81,9 @@ Backend::Backend(QObject *parent, FilePicker *filePicker)
             doc.id = pending.id;
             doc.source = QStringLiteral("tabs-folder");
             doc.isCustom = false;
-            if (doc.title.trimmed().isEmpty() && !pending.fallbackTitle.isEmpty())
+            if (!pending.fallbackTitle.isEmpty())
                 doc.title = pending.fallbackTitle;
-            if (doc.artist.trimmed().isEmpty() && !pending.fallbackArtist.isEmpty())
+            if (!pending.fallbackArtist.isEmpty())
                 doc.artist = pending.fallbackArtist;
             if (const std::optional<TabDocument> existing = m_library.loadTab(doc.id); existing.has_value()) {
                 doc.isFavorite = existing->isFavorite;
@@ -255,11 +255,24 @@ void Backend::openIndexedTab(const QString &id,
                              const QString &fallbackTitle,
                              const QString &fallbackArtist) {
     if (!id.isEmpty()) {
-        if (const std::optional<TabDocument> cached = m_library.loadTab(id); cached.has_value()) {
+        if (std::optional<TabDocument> cached = m_library.loadTab(id); cached.has_value()) {
             const bool needsRefresh = !cached->isCustom
                 && cached->formatVersion < kCurrentTabFormatVersion
                 && !filePath.trimmed().isEmpty();
             if (!needsRefresh) {
+                if (!cached->isCustom && cached->source == QLatin1String("tabs-folder")) {
+                    bool metaChanged = false;
+                    if (!fallbackTitle.trimmed().isEmpty() && cached->title != fallbackTitle) {
+                        cached->title = fallbackTitle;
+                        metaChanged = true;
+                    }
+                    if (!fallbackArtist.trimmed().isEmpty() && cached->artist != fallbackArtist) {
+                        cached->artist = fallbackArtist;
+                        metaChanged = true;
+                    }
+                    if (metaChanged)
+                        m_library.saveTab(*cached);
+                }
                 clearError();
                 openDocument(*cached);
                 return;
