@@ -14,7 +14,7 @@ Each task below is designed to be completed by **one fresh agent session** in is
 
 ---
 
-- [ ] **Task 1: Project Scaffold, CMake & Omarchy Shell**
+- [x] **Task 1: Project Scaffold, CMake & Omarchy Shell**
   - **Goal**: Bootstrap the native C++/Qt Quick Omarchy project with all required library links and a working themed window.
   - **Steps**:
     1. Run `/home/simon/.gemini/config/skills/omarchy-make-app/scaffold omariff "Omariff" --no-build` in a temporary directory and copy the generated files into `~/Work/projects/omariff` (preserving `SPEC.md` and `IMPLEMENTATION.md`).

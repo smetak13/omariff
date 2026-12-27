@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Omariff
+Comment=Guitar tablature player and editor
+Exec=omariff %f
+Icon=omariff
+Terminal=false
+Categories=AudioVideo;Audio;Music;
+StartupWMClass=omariff
