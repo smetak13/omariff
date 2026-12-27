@@ -268,6 +268,41 @@ ApplicationWindow {
             Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: visible ? 40 : 0
+                visible: backend.loadingTab
+                color: Qt.alpha(theme.accent, 0.14)
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 20
+                    anchors.rightMargin: 12
+                    spacing: 10
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: qsTr("Loading tab from Songsterr...")
+                        font.pixelSize: 13
+                        color: theme.foreground
+                        elide: Text.ElideRight
+                    }
+
+                    ToolButton {
+                        implicitHeight: 28
+                        focusPolicy: Qt.NoFocus
+                        onClicked: backend.cancelSongsterrLoad()
+                        contentItem: Label {
+                            text: qsTr("Cancel")
+                            font.pixelSize: 12
+                            color: theme.foreground
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: visible ? 40 : 0
                 visible: backend.errorMessage.length > 0
                 color: Qt.alpha(theme.colors.red, 0.16)
 

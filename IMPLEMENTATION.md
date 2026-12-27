@@ -59,7 +59,7 @@ Each task below is designed to be completed by **one fresh agent session** in is
 
 ---
 
-- [ ] **Task 4: Songsterr Online Search & Tab Fetcher**
+- [x] **Task 4: Songsterr Online Search & Tab Fetcher**
   - **Goal**: Search Songsterr's public API and load full multi-track tabs + YouTube sync points into `TabDocument`.
   - **Files**: `src/songsterrclient.{h,cpp}`, wire into `src/backend.{h,cpp}`, `src/HomeView.qml`, `src/QuickSearchOverlay.qml`.
   - **Details**:

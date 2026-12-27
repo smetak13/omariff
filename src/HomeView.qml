@@ -12,6 +12,23 @@ Item {
 
     property string pendingDeleteId: ""
     property string pendingDeleteTitle: ""
+    property string activeSearchQuery: ""
+
+    function submitSearch() {
+        const q = searchField.text.trim()
+        root.activeSearchQuery = q
+        if (q.length === 0)
+            backend.clearSongsterrSearch()
+        else
+            backend.searchSongsterr(q)
+        root.searchSubmitted(q)
+    }
+
+    function clearSearch() {
+        searchField.text = ""
+        root.activeSearchQuery = ""
+        backend.clearSongsterrSearch()
+    }
 
     readonly property color surfaceColor: theme.light
         ? Qt.darker(theme.background, 1.04)
@@ -26,6 +43,7 @@ Item {
         id: rowRoot
 
         required property var entry
+        property bool showFavorite: true
         property bool showDelete: false
 
         signal openClicked()
@@ -119,6 +137,7 @@ Item {
 
             ToolButton {
                 id: favBtn
+                visible: rowRoot.showFavorite
                 implicitWidth: 34
                 implicitHeight: 34
                 focusPolicy: Qt.NoFocus
@@ -248,25 +267,42 @@ Item {
                                 font.pixelSize: 14
                                 verticalAlignment: TextInput.AlignVCenter
                                 clip: true
-                                onAccepted: root.searchSubmitted(text.trim())
+                                onAccepted: root.submitSearch()
+                            }
+                        }
+
+                        ToolButton {
+                            id: clearSearchBtn
+                            visible: searchField.text.length > 0 || root.activeSearchQuery.length > 0
+                            implicitWidth: 28
+                            implicitHeight: 28
+                            focusPolicy: Qt.NoFocus
+                            onClicked: root.clearSearch()
+                            contentItem: Label {
+                                text: "×"
+                                font.pixelSize: 16
+                                color: root.mutedColor
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
                             }
                         }
 
                         Button {
                             id: searchBtn
-                            text: qsTr("Search")
+                            text: backend.searching ? qsTr("Searching...") : qsTr("Search")
                             highlighted: true
                             focusPolicy: Qt.NoFocus
                             Material.roundedScale: theme.radius
                             implicitHeight: 32
-                            onClicked: root.searchSubmitted(searchField.text.trim())
+                            onClicked: root.submitSearch()
                             background: Rectangle {
-                                implicitWidth: 82
+                                implicitWidth: Math.max(82, searchBtnLabel.implicitWidth + 24)
                                 implicitHeight: 32
                                 radius: Math.max(0, theme.radius - 2)
                                 color: searchBtn.hovered ? Qt.lighter(theme.accent, 1.08) : theme.accent
                             }
                             contentItem: Label {
+                                id: searchBtnLabel
                                 text: searchBtn.text
                                 font.pixelSize: 13
                                 font.bold: true
@@ -325,6 +361,82 @@ Item {
                         color: theme.foreground
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
+                    }
+                }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 10
+                visible: root.activeSearchQuery.length > 0 || backend.searching || backend.searchResults.length > 0
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    Label {
+                        text: qsTr("Songsterr Results")
+                        font.pixelSize: 16
+                        font.bold: true
+                        color: theme.foreground
+                    }
+
+                    Label {
+                        visible: root.activeSearchQuery.length > 0
+                        text: qsTr("for \"%1\"").arg(root.activeSearchQuery)
+                        font.pixelSize: 12
+                        color: root.mutedColor
+                        elide: Text.ElideRight
+                    }
+
+                    Item { Layout.fillWidth: true }
+
+                    Label {
+                        visible: !backend.searching && backend.searchResults.length > 0
+                        text: backend.searchResults.length.toString()
+                        font.pixelSize: 12
+                        color: root.mutedColor
+                    }
+
+                    ToolButton {
+                        id: dismissResultsBtn
+                        focusPolicy: Qt.NoFocus
+                        implicitHeight: 26
+                        onClicked: root.clearSearch()
+                        background: Rectangle {
+                            radius: Math.min(theme.radius, 6)
+                            color: dismissResultsBtn.hovered ? Qt.alpha(theme.foreground, 0.08) : "transparent"
+                        }
+                        contentItem: Label {
+                            text: qsTr("Clear")
+                            font.pixelSize: 12
+                            color: root.mutedColor
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                    }
+                }
+
+                EmptyNotice {
+                    visible: backend.searching
+                    message: qsTr("Searching Songsterr...")
+                }
+
+                EmptyNotice {
+                    visible: !backend.searching && backend.searchResults.length === 0 && root.activeSearchQuery.length > 0
+                    message: qsTr("No Songsterr tabs found for \"%1\".").arg(root.activeSearchQuery)
+                }
+
+                Repeater {
+                    model: backend.searching ? [] : backend.searchResults
+                    delegate: TabRow {
+                        required property var modelData
+                        entry: modelData
+                        showFavorite: false
+                        onOpenClicked: backend.openSongsterrTab(
+                            modelData.songId,
+                            modelData.title || "",
+                            modelData.artist || "")
                     }
                 }
             }

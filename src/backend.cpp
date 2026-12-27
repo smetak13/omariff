@@ -12,14 +12,47 @@ QVector<int> variantListToTuning(const QVariantList &list) {
     return tuning;
 }
 
+int defaultTrackIndex(const TabDocument &doc) {
+    for (int i = 0; i < doc.tracks.size(); ++i) {
+        const Track &t = doc.tracks[i];
+        if (!t.isDrums && t.instrument >= 24 && t.instrument <= 31)
+            return i;
+    }
+    for (int i = 0; i < doc.tracks.size(); ++i) {
+        const Track &t = doc.tracks[i];
+        if (!t.isDrums && t.name.contains(QStringLiteral("guitar"), Qt::CaseInsensitive))
+            return i;
+    }
+    return 0;
+}
+
 }
 
 Backend::Backend(QObject *parent)
     : QObject(parent)
-    , m_library(QString(), this) {
+    , m_library(QString(), this)
+    , m_songsterr(this) {
     connect(&m_library, &Library::favoriteTabsChanged, this, &Backend::favoriteTabsChanged);
     connect(&m_library, &Library::myTabsChanged, this, &Backend::myTabsChanged);
     connect(&m_library, &Library::recentTabsChanged, this, &Backend::recentTabsChanged);
+
+    connect(&m_songsterr, &SongsterrClient::searchingChanged, this, &Backend::searchingChanged);
+    connect(&m_songsterr, &SongsterrClient::loadingTabChanged, this, &Backend::loadingTabChanged);
+    connect(&m_songsterr, &SongsterrClient::searchResultsChanged, this, &Backend::searchResultsChanged);
+    connect(&m_songsterr, &SongsterrClient::errorMessageChanged, this, [this]() {
+        if (!m_songsterr.errorMessage().isEmpty())
+            setErrorMessage(m_songsterr.errorMessage());
+    });
+    connect(&m_songsterr, &SongsterrClient::tabLoaded, this, [this](TabDocument doc) {
+        if (const std::optional<TabDocument> existing = m_library.loadTab(doc.id); existing.has_value()) {
+            doc.isFavorite = existing->isFavorite;
+            doc.isCustom = existing->isCustom;
+        }
+        QString err;
+        m_library.saveTab(doc, &err);
+        clearError();
+        openDocument(doc);
+    });
 }
 
 QVariantList Backend::tuningPresets() const {
@@ -51,6 +84,14 @@ void Backend::showPlayer() {
 bool Backend::openLocalTab(const QString &id) {
     const std::optional<TabDocument> loaded = m_library.loadTab(id);
     if (!loaded.has_value()) {
+        if (id.startsWith(QStringLiteral("songsterr-"))) {
+            bool ok = false;
+            const int songId = id.mid(10).toInt(&ok);
+            if (ok && songId > 0) {
+                openSongsterrTab(songId);
+                return true;
+            }
+        }
         setErrorMessage(QStringLiteral("Could not open local tab."));
         return false;
     }
@@ -148,14 +189,60 @@ QString Backend::tuningLabel(const QVariantList &tuning, int transposeSemitones)
     return ::tuningLabel(variantListToTuning(tuning), transposeSemitones);
 }
 
+void Backend::setActiveTrackIndex(int index) {
+    if (m_currentTab.tracks.isEmpty())
+        index = 0;
+    else
+        index = qBound(0, index, static_cast<int>(m_currentTab.tracks.size()) - 1);
+    if (m_activeTrackIndex == index)
+        return;
+    m_activeTrackIndex = index;
+    emit activeTrackIndexChanged();
+}
+
+QVariantList Backend::currentTracks() const {
+    QVariantList out;
+    out.reserve(m_currentTab.tracks.size());
+    for (int i = 0; i < m_currentTab.tracks.size(); ++i) {
+        const Track &t = m_currentTab.tracks[i];
+        out.append(QVariantMap{
+            {QStringLiteral("index"), i},
+            {QStringLiteral("name"), t.name},
+            {QStringLiteral("instrument"), t.instrument},
+            {QStringLiteral("isDrums"), t.isDrums},
+            {QStringLiteral("tuningLabel"), ::tuningLabel(t.tuning)}
+        });
+    }
+    return out;
+}
+
 void Backend::clearError() {
+    m_songsterr.clearError();
     setErrorMessage(QString());
+}
+
+void Backend::searchSongsterr(const QString &query) {
+    m_songsterr.search(query);
+}
+
+void Backend::clearSongsterrSearch() {
+    m_songsterr.clearSearch();
+}
+
+void Backend::openSongsterrTab(int songId, const QString &title, const QString &artist) {
+    m_songsterr.loadTab(songId, title, artist);
+}
+
+void Backend::cancelSongsterrLoad() {
+    m_songsterr.cancelLoad();
 }
 
 void Backend::openDocument(const TabDocument &doc) {
     m_currentTab = doc;
+    m_activeTrackIndex = defaultTrackIndex(m_currentTab);
     m_library.recordHistory(m_currentTab);
     emit currentTabChanged();
+    emit activeTrackIndexChanged();
     setCurrentView(QStringLiteral("player"));
 }
 

@@ -5,6 +5,7 @@
 #include <QVariantList>
 
 #include "library.h"
+#include "songsterrclient.h"
 #include "tabmodel.h"
 
 class Backend : public QObject {
@@ -21,6 +22,11 @@ class Backend : public QObject {
     Q_PROPERTY(bool currentTabIsFavorite READ currentTabIsFavorite NOTIFY currentTabChanged)
     Q_PROPERTY(bool currentTabIsCustom READ currentTabIsCustom NOTIFY currentTabChanged)
     Q_PROPERTY(QString errorMessage READ errorMessage NOTIFY errorMessageChanged)
+    Q_PROPERTY(bool searching READ searching NOTIFY searchingChanged)
+    Q_PROPERTY(bool loadingTab READ loadingTab NOTIFY loadingTabChanged)
+    Q_PROPERTY(QVariantList searchResults READ searchResults NOTIFY searchResultsChanged)
+    Q_PROPERTY(int activeTrackIndex READ activeTrackIndex WRITE setActiveTrackIndex NOTIFY activeTrackIndexChanged)
+    Q_PROPERTY(QVariantList currentTracks READ currentTracks NOTIFY currentTabChanged)
 
 public:
     explicit Backend(QObject *parent = nullptr);
@@ -38,6 +44,12 @@ public:
     bool currentTabIsFavorite() const { return m_currentTab.isFavorite; }
     bool currentTabIsCustom() const { return m_currentTab.isCustom; }
     QString errorMessage() const { return m_errorMessage; }
+    bool searching() const { return m_songsterr.searching(); }
+    bool loadingTab() const { return m_songsterr.loadingTab(); }
+    QVariantList searchResults() const { return m_songsterr.searchResults(); }
+    int activeTrackIndex() const { return m_activeTrackIndex; }
+    void setActiveTrackIndex(int index);
+    QVariantList currentTracks() const;
 
     Q_INVOKABLE void showHome();
     Q_INVOKABLE void showPlayer();
@@ -55,6 +67,12 @@ public:
                                   bool isDrums);
     Q_INVOKABLE QString tuningLabel(const QVariantList &tuning, int transposeSemitones = 0) const;
     Q_INVOKABLE void clearError();
+    Q_INVOKABLE void searchSongsterr(const QString &query);
+    Q_INVOKABLE void clearSongsterrSearch();
+    Q_INVOKABLE void openSongsterrTab(int songId,
+                                      const QString &title = QString(),
+                                      const QString &artist = QString());
+    Q_INVOKABLE void cancelSongsterrLoad();
 
     const TabDocument &currentDocument() const { return m_currentTab; }
     TabDocument &currentDocument() { return m_currentTab; }
@@ -68,6 +86,10 @@ signals:
     void recentTabsChanged();
     void currentTabChanged();
     void errorMessageChanged();
+    void searchingChanged();
+    void loadingTabChanged();
+    void searchResultsChanged();
+    void activeTrackIndexChanged();
 
 private:
     void setCurrentView(const QString &view);
@@ -75,6 +97,8 @@ private:
 
     QString m_currentView = QStringLiteral("home");
     Library m_library;
+    SongsterrClient m_songsterr;
     TabDocument m_currentTab;
+    int m_activeTrackIndex = 0;
     QString m_errorMessage;
 };

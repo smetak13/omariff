@@ -21,6 +21,7 @@ find_package(Qt6 REQUIRED COMPONENTS
   Svg
 )
 
+find_package(ZLIB REQUIRED)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(FLUIDSYNTH REQUIRED IMPORTED_TARGET fluidsynth)
 pkg_check_modules(RUBBERBAND REQUIRED IMPORTED_TARGET rubberband)
@@ -42,6 +43,7 @@ target_link_libraries(omariff_core PUBLIC
   Qt6::Network
   Qt6::DBus
   Qt6::Svg
+  ZLIB::ZLIB
   PkgConfig::FLUIDSYNTH
   PkgConfig::RUBBERBAND
   PkgConfig::FFTW3

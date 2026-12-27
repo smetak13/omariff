@@ -29,7 +29,7 @@ Popup {
         const seen = {}
         const result = []
 
-        function appendList(list, groupLabel) {
+        function appendList(list, groupLabel, isOnline) {
             if (!list)
                 return
             for (let i = 0; i < list.length; ++i) {
@@ -38,10 +38,12 @@ Popup {
                     continue
                 const title = (item.title || "").toLowerCase()
                 const artist = (item.artist || "").toLowerCase()
-                if (q.length === 0 || title.indexOf(q) !== -1 || artist.indexOf(q) !== -1) {
+                if (isOnline || q.length === 0 || title.indexOf(q) !== -1 || artist.indexOf(q) !== -1) {
                     seen[item.id] = true
                     result.push({
                         id: item.id,
+                        songId: item.songId || 0,
+                        isOnline: isOnline,
                         title: item.title || qsTr("Untitled Tab"),
                         artist: item.artist || "",
                         group: groupLabel,
@@ -52,10 +54,25 @@ Popup {
             }
         }
 
-        appendList(backend.favoriteTabs, qsTr("Favorite"))
-        appendList(backend.myTabs, qsTr("My Tab"))
-        appendList(backend.recentTabs, qsTr("Recent"))
+        appendList(backend.favoriteTabs, qsTr("Favorite"), false)
+        appendList(backend.myTabs, qsTr("My Tab"), false)
+        appendList(backend.recentTabs, qsTr("Recent"), false)
+        if (q.length >= 2)
+            appendList(backend.searchResults, qsTr("Songsterr"), true)
         return result
+    }
+
+    Timer {
+        id: searchDebounce
+        interval: 350
+        repeat: false
+        onTriggered: {
+            const q = queryField.text.trim()
+            if (q.length >= 2)
+                backend.searchSongsterr(q)
+            else
+                backend.clearSongsterrSearch()
+        }
     }
 
     function openSearch() {
@@ -70,7 +87,12 @@ Popup {
             return
         const idx = Math.max(0, Math.min(selectedIndex, filteredItems.length - 1))
         const item = filteredItems[idx]
-        if (item && item.id) {
+        if (!item)
+            return
+        if (item.isOnline && item.songId > 0) {
+            backend.openSongsterrTab(item.songId, item.title, item.artist)
+            close()
+        } else if (item.id) {
             backend.openLocalTab(item.id)
             close()
         }
@@ -119,7 +141,7 @@ Popup {
                         anchors.left: parent.left
                         anchors.right: parent.right
                         visible: queryField.text.length === 0
-                        text: qsTr("Quick switch: Favorites, My Tabs, Recent...")
+                        text: qsTr("Quick switch: Favorites, My Tabs, Recent, or Songsterr...")
                         color: popup.mutedColor
                         font.pixelSize: 14
                         elide: Text.ElideRight
@@ -134,6 +156,7 @@ Popup {
                         font.pixelSize: 14
                         verticalAlignment: TextInput.AlignVCenter
                         clip: true
+                        onTextChanged: searchDebounce.restart()
                         Keys.onDownPressed: {
                             if (popup.filteredItems.length > 0)
                                 popup.selectedIndex = (popup.selectedIndex + 1) % popup.filteredItems.length
@@ -145,6 +168,13 @@ Popup {
                         Keys.onReturnPressed: popup.activateSelected()
                         Keys.onEnterPressed: popup.activateSelected()
                     }
+                }
+
+                Label {
+                    visible: backend.searching && queryField.text.trim().length >= 2
+                    text: qsTr("Searching...")
+                    font.pixelSize: 11
+                    color: popup.mutedColor
                 }
 
                 Rectangle {
@@ -254,9 +284,11 @@ Popup {
             Label {
                 anchors.centerIn: parent
                 visible: popup.filteredItems.length === 0
-                text: queryField.text.trim().length > 0
-                    ? qsTr("No local tabs match \"%1\".").arg(queryField.text.trim())
-                    : qsTr("No tabs in Favorites, My Tabs, or Recent history yet.")
+                text: backend.searching
+                    ? qsTr("Searching Songsterr for \"%1\"...").arg(queryField.text.trim())
+                    : (queryField.text.trim().length > 0
+                        ? qsTr("No tabs match \"%1\".").arg(queryField.text.trim())
+                        : qsTr("No tabs in Favorites, My Tabs, or Recent history yet."))
                 font.pixelSize: 13
                 color: popup.mutedColor
             }
