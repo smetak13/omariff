@@ -134,6 +134,10 @@ Item {
                                     Layout.fillWidth: true
                                     Layout.fillHeight: true
                                     padding: 0
+                                    leftPadding: 0
+                                    rightPadding: 0
+                                    topPadding: 0
+                                    bottomPadding: 0
                                     topInset: 0
                                     bottomInset: 0
                                     leftInset: 0
@@ -164,6 +168,10 @@ Item {
                                     Layout.fillWidth: true
                                     Layout.fillHeight: true
                                     padding: 0
+                                    leftPadding: 0
+                                    rightPadding: 0
+                                    topPadding: 0
+                                    bottomPadding: 0
                                     topInset: 0
                                     bottomInset: 0
                                     leftInset: 0

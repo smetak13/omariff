@@ -480,6 +480,14 @@ Dialog {
                                             implicitWidth: 22
                                             implicitHeight: 20
                                             padding: 0
+                                            leftPadding: 0
+                                            rightPadding: 0
+                                            topPadding: 0
+                                            bottomPadding: 0
+                                            topInset: 0
+                                            bottomInset: 0
+                                            leftInset: 0
+                                            rightInset: 0
                                             focusPolicy: Qt.NoFocus
                                             onClicked: dialog.setStringNote(index, dialog.editableTuning[index] - 1)
                                             background: Rectangle {
@@ -509,6 +517,14 @@ Dialog {
                                             implicitWidth: 22
                                             implicitHeight: 20
                                             padding: 0
+                                            leftPadding: 0
+                                            rightPadding: 0
+                                            topPadding: 0
+                                            bottomPadding: 0
+                                            topInset: 0
+                                            bottomInset: 0
+                                            leftInset: 0
+                                            rightInset: 0
                                             focusPolicy: Qt.NoFocus
                                             onClicked: dialog.setStringNote(index, dialog.editableTuning[index] + 1)
                                             background: Rectangle {

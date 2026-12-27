@@ -156,6 +156,10 @@ Item {
 
         focusPolicy: Qt.NoFocus
         padding: 0
+        leftPadding: 0
+        rightPadding: 0
+        topPadding: 0
+        bottomPadding: 0
         topInset: 0
         bottomInset: 0
         leftInset: 0
@@ -1055,6 +1059,10 @@ Item {
                                         enabled: !backend.originalAudioLocked
                                         focusPolicy: Qt.NoFocus
                                         padding: 0
+                                        leftPadding: 0
+                                        rightPadding: 0
+                                        topPadding: 0
+                                        bottomPadding: 0
                                         topInset: 0
                                         bottomInset: 0
                                         leftInset: 0
@@ -1100,6 +1108,10 @@ Item {
                                     text: qsTr("MIDI")
                                     focusPolicy: Qt.NoFocus
                                     padding: 0
+                                    leftPadding: 0
+                                    rightPadding: 0
+                                    topPadding: 0
+                                    bottomPadding: 0
                                     topInset: 0
                                     bottomInset: 0
                                     leftInset: 0
@@ -1200,6 +1212,10 @@ Item {
                             id: countInBtn
                             focusPolicy: Qt.NoFocus
                             padding: 0
+                            leftPadding: 0
+                            rightPadding: 0
+                            topPadding: 0
+                            bottomPadding: 0
                             topInset: 0
                             bottomInset: 0
                             leftInset: 0
@@ -1242,6 +1258,10 @@ Item {
                             visible: backend.audioSource === "original"
                             focusPolicy: Qt.NoFocus
                             padding: 0
+                            leftPadding: 0
+                            rightPadding: 0
+                            topPadding: 0
+                            bottomPadding: 0
                             topInset: 0
                             bottomInset: 0
                             leftInset: 0
@@ -1274,6 +1294,10 @@ Item {
                             id: transposeBtn
                             focusPolicy: Qt.NoFocus
                             padding: 0
+                            leftPadding: 0
+                            rightPadding: 0
+                            topPadding: 0
+                            bottomPadding: 0
                             topInset: 0
                             bottomInset: 0
                             leftInset: 0
@@ -1592,6 +1616,10 @@ Item {
                     implicitWidth: 50
                     implicitHeight: 24
                     padding: 0
+                    leftPadding: 0
+                    rightPadding: 0
+                    topPadding: 0
+                    bottomPadding: 0
                     topInset: 0
                     bottomInset: 0
                     leftInset: 0

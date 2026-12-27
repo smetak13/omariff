@@ -75,9 +75,13 @@ Item {
 
                 Button {
                     id: resetBtn
-                    implicitWidth: resetLabel.implicitWidth + 16
+                    implicitWidth: Math.max(54, resetLabel.implicitWidth + 20)
                     implicitHeight: 26
                     padding: 0
+                    leftPadding: 0
+                    rightPadding: 0
+                    topPadding: 0
+                    bottomPadding: 0
                     topInset: 0
                     bottomInset: 0
                     leftInset: 0
@@ -87,7 +91,7 @@ Item {
                     ToolTip.text: qsTr("Reset all volumes, mute, and solo")
                     onClicked: backend.resetMixer()
                     background: Rectangle {
-                        implicitWidth: resetLabel.implicitWidth + 16
+                        implicitWidth: Math.max(54, resetLabel.implicitWidth + 20)
                         implicitHeight: 26
                         radius: 13
                         color: resetBtn.hovered ? win.cardHoverColor : win.cardColor
@@ -109,6 +113,14 @@ Item {
                     implicitWidth: 28
                     implicitHeight: 28
                     padding: 0
+                    leftPadding: 0
+                    rightPadding: 0
+                    topPadding: 0
+                    bottomPadding: 0
+                    topInset: 0
+                    bottomInset: 0
+                    leftInset: 0
+                    rightInset: 0
                     focusPolicy: Qt.NoFocus
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("Close Mixer (Esc)")
@@ -225,6 +237,10 @@ Item {
                                 text: "M"
                                 focusPolicy: Qt.NoFocus
                                 padding: 0
+                                leftPadding: 0
+                                rightPadding: 0
+                                topPadding: 0
+                                bottomPadding: 0
                                 topInset: 0
                                 bottomInset: 0
                                 leftInset: 0
@@ -257,6 +273,10 @@ Item {
                                 text: "S"
                                 focusPolicy: Qt.NoFocus
                                 padding: 0
+                                leftPadding: 0
+                                rightPadding: 0
+                                topPadding: 0
+                                bottomPadding: 0
                                 topInset: 0
                                 bottomInset: 0
                                 leftInset: 0
