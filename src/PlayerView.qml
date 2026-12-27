@@ -1749,11 +1749,36 @@ Item {
         parent: syncBtn
         x: Math.round((syncBtn.width - width) / 2)
         y: -implicitHeight - 16
-        width: 296
+        width: 304
         padding: 16
         modal: false
         focus: true
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+
+        onOpened: {
+            syncInput.text = String(backend.audioOffsetMs)
+        }
+
+        function applyManualOffset() {
+            const parsed = parseInt(syncInput.text, 10)
+            if (!isNaN(parsed)) {
+                backend.setAudioOffsetMs(parsed)
+                syncInput.text = String(backend.audioOffsetMs)
+            }
+        }
+
+        readonly property bool canApplyManual: {
+            const parsed = parseInt(syncInput.text, 10)
+            return !isNaN(parsed) && (backend.audioOffsetAuto || parsed !== backend.audioOffsetMs)
+        }
+
+        Connections {
+            target: backend
+            function onAudioOffsetChanged() {
+                if (!syncInput.activeFocus)
+                    syncInput.text = String(backend.audioOffsetMs)
+            }
+        }
 
         background: Rectangle {
             radius: win.cardRadius
@@ -1792,40 +1817,78 @@ Item {
                 spacing: 6
 
                 PresetPill {
-                    Layout.fillWidth: true
                     text: "-100ms"
+                    implicitWidth: 66
                     onClicked: backend.nudgeAudioOffset(-100)
                 }
 
-                PresetPill {
+                Rectangle {
                     Layout.fillWidth: true
-                    text: "-20ms"
-                    onClicked: backend.nudgeAudioOffset(-20)
+                    implicitHeight: 30
+                    radius: 15
+                    color: win.cardColor
+                    border.width: 1
+                    border.color: syncInput.activeFocus ? theme.accent : win.borderColor
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 12
+                        anchors.rightMargin: 12
+                        spacing: 4
+
+                        TextInput {
+                            id: syncInput
+                            Layout.fillWidth: true
+                            color: theme.foreground
+                            font.pixelSize: 12
+                            font.family: "monospace"
+                            font.bold: true
+                            horizontalAlignment: TextInput.AlignHCenter
+                            verticalAlignment: TextInput.AlignVCenter
+                            selectByMouse: true
+                            clip: true
+                            text: String(backend.audioOffsetMs)
+                            validator: IntValidator {
+                                bottom: -15000
+                                top: 15000
+                            }
+                            onAccepted: syncPopover.applyManualOffset()
+                        }
+
+                        Label {
+                            text: "ms"
+                            font.pixelSize: 11
+                            font.family: "monospace"
+                            color: win.mutedColor
+                        }
+                    }
                 }
 
                 PresetPill {
-                    Layout.fillWidth: true
-                    text: "+20ms"
-                    onClicked: backend.nudgeAudioOffset(20)
-                }
-
-                PresetPill {
-                    Layout.fillWidth: true
                     text: "+100ms"
+                    implicitWidth: 66
                     onClicked: backend.nudgeAudioOffset(100)
                 }
             }
 
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 8
+                spacing: 6
 
                 Label {
                     Layout.fillWidth: true
-                    text: qsTr("Shift original audio to align with tab & metronome")
+                    text: qsTr("Shift audio to match tab & metronome")
                     font.pixelSize: 11
                     color: win.mutedColor
                     wrapMode: Text.WordWrap
+                }
+
+                PresetPill {
+                    text: qsTr("Apply")
+                    active: syncPopover.canApplyManual
+                    enabled: syncPopover.canApplyManual
+                    opacity: enabled ? 1.0 : 0.45
+                    onClicked: syncPopover.applyManualOffset()
                 }
 
                 PresetPill {

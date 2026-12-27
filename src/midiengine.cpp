@@ -65,6 +65,7 @@ struct ActiveVoice {
 };
 
 struct MeasureTimeline {
+    int sourceMeasureIndex = 0;
     double startQn = 0.0;
     double endQn = 4.0;
     int tempo = 120;
@@ -73,6 +74,7 @@ struct MeasureTimeline {
 };
 
 struct TrackBeatSpan {
+    int slotIndex = 0;
     int measureIndex = 0;
     int beatIndex = 0;
     double startQn = 0.0;
@@ -206,6 +208,8 @@ private:
     void allNotesOff(bool pitchedOnly = false);
     void resetPlaybackCursorsForPosition(double qn);
     int measureIndexAtQn(double qn) const;
+    int firstSlotForMeasure(int measureIndex) const;
+    int loopEndSlotForMeasure(int startSlot, int endMeasureIndex) const;
     void emitPlayheadForQn(double qn, bool force = false);
     void triggerClick(bool accent);
     void mixClick(float *interleaved, int frameCount);
@@ -464,10 +468,11 @@ void MidiWorker::play() {
         return;
     }
 
-    if (m_loopEnabled && m_loopStartMeasure >= 0 && m_loopEndMeasure >= m_loopStartMeasure
-        && m_loopEndMeasure < m_measures.size()) {
-        const double loopStartQn = m_measures[m_loopStartMeasure].startQn;
-        const double loopEndQn = m_measures[m_loopEndMeasure].endQn;
+    const int loopStartSlot = m_loopEnabled ? firstSlotForMeasure(m_loopStartMeasure) : -1;
+    const int loopEndSlot = (m_loopEnabled && loopStartSlot >= 0) ? loopEndSlotForMeasure(loopStartSlot, m_loopEndMeasure) : -1;
+    if (loopStartSlot >= 0 && loopEndSlot >= loopStartSlot) {
+        const double loopStartQn = m_measures[loopStartSlot].startQn;
+        const double loopEndQn = m_measures[loopEndSlot].endQn;
         if (m_positionQn < loopStartQn || m_positionQn >= loopEndQn) {
             m_positionQn = loopStartQn;
             resetPlaybackCursorsForPosition(m_positionQn);
@@ -525,10 +530,9 @@ void MidiWorker::stop() {
     allNotesOff();
     stopAudioSink();
 
-    const int targetMeasure = (m_loopEnabled && m_loopStartMeasure >= 0 && m_loopStartMeasure < m_measures.size())
-        ? m_loopStartMeasure
-        : 0;
-    m_positionQn = m_measures.isEmpty() ? 0.0 : m_measures[targetMeasure].startQn;
+    const int loopStartSlot = m_loopEnabled ? firstSlotForMeasure(m_loopStartMeasure) : -1;
+    const int targetSlot = loopStartSlot >= 0 ? loopStartSlot : 0;
+    m_positionQn = m_measures.isEmpty() ? 0.0 : m_measures[targetSlot].startQn;
     resetPlaybackCursorsForPosition(m_positionQn);
 
     emit countInUpdated(false, 0, 0);
@@ -541,13 +545,17 @@ void MidiWorker::seekTo(int measureIndex, int beatIndex) {
     if (m_measures.isEmpty())
         return;
 
-    const int clampedMeasure = qBound(0, measureIndex, static_cast<int>(m_measures.size()) - 1);
-    double targetQn = m_measures[clampedMeasure].startQn;
+    const int targetSlot = firstSlotForMeasure(measureIndex);
+    if (targetSlot < 0)
+        return;
+
+    const int targetMeasure = m_measures[targetSlot].sourceMeasureIndex;
+    double targetQn = m_measures[targetSlot].startQn;
 
     if (m_activeTrackIndex >= 0 && m_activeTrackIndex < m_trackBeats.size()) {
         const QVector<TrackBeatSpan> &spans = m_trackBeats[m_activeTrackIndex];
         for (const TrackBeatSpan &span : spans) {
-            if (span.measureIndex == clampedMeasure && span.beatIndex == beatIndex) {
+            if (span.slotIndex == targetSlot && span.measureIndex == targetMeasure && span.beatIndex == beatIndex) {
                 targetQn = span.startQn;
                 break;
             }
@@ -569,26 +577,24 @@ void MidiWorker::rebuildTimeline() {
     m_tracks.clear();
     m_totalQn = 0.0;
 
-    int maxMeasures = 0;
-    for (const Track &t : m_doc.tracks)
-        maxMeasures = qMax(maxMeasures, static_cast<int>(t.measures.size()));
-
-    if (maxMeasures == 0)
+    const QVector<int> order = buildPlaybackMeasureOrder(m_doc);
+    if (order.isEmpty())
         return;
 
-    m_measures.resize(maxMeasures);
+    m_measures.resize(order.size());
     int lastTempo = 120;
     int lastNum = 4;
     int lastDen = 4;
     double cursorQn = 0.0;
 
-    for (int m = 0; m < maxMeasures; ++m) {
+    for (int slotIdx = 0; slotIdx < order.size(); ++slotIdx) {
+        const int srcMeasure = order[slotIdx];
         int tempo = lastTempo;
         int num = lastNum;
         int den = lastDen;
         for (const Track &t : m_doc.tracks) {
-            if (m < t.measures.size()) {
-                const Measure &meas = t.measures[m];
+            if (srcMeasure < t.measures.size()) {
+                const Measure &meas = t.measures[srcMeasure];
                 if (meas.tempo > 0)
                     tempo = meas.tempo;
                 if (meas.timeSigNum > 0)
@@ -603,7 +609,7 @@ void MidiWorker::rebuildTimeline() {
         lastDen = den;
 
         const double measureLenQn = static_cast<double>(num) * (4.0 / static_cast<double>(den));
-        m_measures[m] = MeasureTimeline{cursorQn, cursorQn + measureLenQn, tempo, num, den};
+        m_measures[slotIdx] = MeasureTimeline{srcMeasure, cursorQn, cursorQn + measureLenQn, tempo, num, den};
         cursorQn += measureLenQn;
     }
     m_totalQn = cursorQn;
@@ -640,9 +646,12 @@ void MidiWorker::rebuildTimeline() {
 
         QHash<int, int> lastNoteIndexByString;
 
-        for (int mi = 0; mi < track.measures.size(); ++mi) {
+        for (int slotIdx = 0; slotIdx < m_measures.size(); ++slotIdx) {
+            const MeasureTimeline &mt = m_measures[slotIdx];
+            const int mi = mt.sourceMeasureIndex;
+            if (mi < 0 || mi >= track.measures.size())
+                continue;
             const Measure &meas = track.measures[mi];
-            const MeasureTimeline &mt = m_measures[mi];
             double beatOffset = 0.0;
             const double measureLen = mt.endQn - mt.startQn;
 
@@ -653,7 +662,7 @@ void MidiWorker::rebuildTimeline() {
                 const double beatEnd = qMin(mt.endQn, beatStart + durQn);
                 beatOffset += durQn;
 
-                m_trackBeats[ti].append(TrackBeatSpan{mi, bi, beatStart, beatEnd});
+                m_trackBeats[ti].append(TrackBeatSpan{slotIdx, mi, bi, beatStart, beatEnd});
 
                 if (beatStart >= mt.endQn - 1e-6)
                     continue;
@@ -841,11 +850,33 @@ int MidiWorker::measureIndexAtQn(double qn) const {
     return static_cast<int>(std::distance(m_measures.begin(), it));
 }
 
+int MidiWorker::firstSlotForMeasure(int measureIndex) const {
+    if (m_measures.isEmpty())
+        return -1;
+    const int clamped = qMax(0, measureIndex);
+    for (int i = 0; i < m_measures.size(); ++i) {
+        if (m_measures[i].sourceMeasureIndex == clamped)
+            return i;
+    }
+    return static_cast<int>(m_measures.size()) - 1;
+}
+
+int MidiWorker::loopEndSlotForMeasure(int startSlot, int endMeasureIndex) const {
+    if (m_measures.isEmpty() || startSlot < 0 || startSlot >= m_measures.size())
+        return -1;
+    for (int i = startSlot; i < m_measures.size(); ++i) {
+        if (m_measures[i].sourceMeasureIndex == endMeasureIndex)
+            return i;
+    }
+    return firstSlotForMeasure(endMeasureIndex);
+}
+
 void MidiWorker::emitPlayheadForQn(double qn, bool force) {
     if (m_measures.isEmpty())
         return;
 
-    const int mi = measureIndexAtQn(qn);
+    const int slotIdx = measureIndexAtQn(qn);
+    const int mi = m_measures[slotIdx].sourceMeasureIndex;
     int bi = 0;
 
     if (m_activeTrackIndex >= 0 && m_activeTrackIndex < m_trackBeats.size()) {
@@ -857,7 +888,7 @@ void MidiWorker::emitPlayheadForQn(double qn, bool force) {
             [](double target, const TrackBeatSpan &s) { return target < s.startQn; });
         if (it != spans.begin()) {
             --it;
-            if (it->measureIndex == mi)
+            if (it->slotIndex == slotIdx)
                 bi = it->beatIndex;
         }
     }
@@ -960,11 +991,14 @@ qint64 MidiWorker::renderFrames(float *interleavedOut, qint64 maxFrames) {
         const double blockQn = (effectiveBpm / 60.0) * (static_cast<double>(blockFrames) / static_cast<double>(kSampleRate));
         double targetQn = m_positionQn + blockQn;
 
-        const bool loopActive = m_loopEnabled
-            && m_loopStartMeasure >= 0
-            && m_loopEndMeasure >= m_loopStartMeasure
-            && m_loopEndMeasure < m_measures.size();
-        const double boundaryQn = loopActive ? m_measures[m_loopEndMeasure].endQn : m_totalQn;
+        const int loopStartSlot = (m_loopEnabled && m_loopStartMeasure >= 0 && m_loopEndMeasure >= m_loopStartMeasure)
+            ? firstSlotForMeasure(m_loopStartMeasure)
+            : -1;
+        const int loopEndSlot = loopStartSlot >= 0
+            ? loopEndSlotForMeasure(loopStartSlot, m_loopEndMeasure)
+            : -1;
+        const bool loopActive = loopStartSlot >= 0 && loopEndSlot >= loopStartSlot;
+        const double boundaryQn = loopActive ? m_measures[loopEndSlot].endQn : m_totalQn;
 
         for (int i = m_activeVoices.size() - 1; i >= 0; --i) {
             if (m_activeVoices[i].endQn <= targetQn) {
@@ -1020,7 +1054,7 @@ qint64 MidiWorker::renderFrames(float *interleavedOut, qint64 maxFrames) {
             if (loopActive) {
                 allNotesOff();
                 const double overshoot = targetQn - boundaryQn;
-                const double loopStartQn = m_measures[m_loopStartMeasure].startQn;
+                const double loopStartQn = m_measures[loopStartSlot].startQn;
                 m_positionQn = loopStartQn + overshoot;
                 resetPlaybackCursorsForPosition(loopStartQn);
 

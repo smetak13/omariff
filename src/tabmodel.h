@@ -131,3 +131,5 @@ TabDocument createBlankDocument(const QString &title,
                                 int instrument,
                                 const QVector<int> &tuning,
                                 bool isDrums);
+
+QVector<int> buildPlaybackMeasureOrder(const TabDocument &doc);

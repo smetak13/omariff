@@ -90,6 +90,7 @@ QString stripVersionSuffix(const QString &title) {
 }
 
 struct MeasureTimeline {
+    int sourceMeasureIndex = 0;
     double startQn = 0.0;
     double endQn = 4.0;
     double linearStartSec = 0.0;
@@ -100,6 +101,7 @@ struct MeasureTimeline {
 };
 
 struct TrackBeatSpan {
+    int slotIndex = 0;
     int measureIndex = 0;
     int beatIndex = 0;
     double startQn = 0.0;
@@ -193,6 +195,8 @@ private:
     double qnToAudioSec(double qn) const;
     double audioSecToQn(double sec) const;
     int measureIndexAtQn(double qn) const;
+    int firstSlotForMeasure(int measureIndex) const;
+    int loopEndSlotForMeasure(int startSlot, int endMeasureIndex) const;
     void resetMetronomeForQn(double qn);
     void resetStreamPositionForSec(double sec);
     void emitPlayheadForQn(double qn, bool force = false);
@@ -577,13 +581,18 @@ void AudioSyncWorker::play() {
         return;
     }
 
-    if (m_loopEnabled && m_loopStartMeasure >= 0 && m_loopEndMeasure >= m_loopStartMeasure
-        && m_loopEndMeasure < m_measures.size()) {
-        const double loopStartSec = qBound(0.0, qnToAudioSec(m_measures[m_loopStartMeasure].startQn), m_audioDurationSec);
-        const double loopEndSec = qBound(loopStartSec, qnToAudioSec(m_measures[m_loopEndMeasure].endQn), m_audioDurationSec);
+    const int loopStartSlot = (m_loopEnabled && m_loopStartMeasure >= 0 && m_loopEndMeasure >= m_loopStartMeasure)
+        ? firstSlotForMeasure(m_loopStartMeasure)
+        : -1;
+    const int loopEndSlot = loopStartSlot >= 0
+        ? loopEndSlotForMeasure(loopStartSlot, m_loopEndMeasure)
+        : -1;
+    if (loopStartSlot >= 0 && loopEndSlot >= loopStartSlot) {
+        const double loopStartSec = qBound(0.0, qnToAudioSec(m_measures[loopStartSlot].startQn), m_audioDurationSec);
+        const double loopEndSec = qBound(loopStartSec, qnToAudioSec(m_measures[loopEndSlot].endQn), m_audioDurationSec);
         if (m_audioPosSec < loopStartSec || m_audioPosSec >= loopEndSec) {
             resetStreamPositionForSec(loopStartSec);
-            resetMetronomeForQn(m_measures[m_loopStartMeasure].startQn);
+            resetMetronomeForQn(m_measures[loopStartSlot].startQn);
         }
     } else if (m_audioPosSec >= m_audioDurationSec - 1e-3) {
         const double startSec = qBound(0.0, qnToAudioSec(0.0), m_audioDurationSec);
@@ -637,10 +646,9 @@ void AudioSyncWorker::stop() {
     m_inCountIn = false;
     stopAudioSink();
 
-    const int targetMeasure = (m_loopEnabled && m_loopStartMeasure >= 0 && m_loopStartMeasure < m_measures.size())
-        ? m_loopStartMeasure
-        : 0;
-    const double targetQn = m_measures.isEmpty() ? 0.0 : m_measures[targetMeasure].startQn;
+    const int loopStartSlot = m_loopEnabled ? firstSlotForMeasure(m_loopStartMeasure) : -1;
+    const int targetSlot = loopStartSlot >= 0 ? loopStartSlot : 0;
+    const double targetQn = m_measures.isEmpty() ? 0.0 : m_measures[targetSlot].startQn;
     m_pendingSeekQn = targetQn;
 
     if (m_wavFile.isOpen())
@@ -659,13 +667,17 @@ void AudioSyncWorker::seekTo(int measureIndex, int beatIndex) {
     if (m_measures.isEmpty())
         return;
 
-    const int clampedMeasure = qBound(0, measureIndex, static_cast<int>(m_measures.size()) - 1);
-    double targetQn = m_measures[clampedMeasure].startQn;
+    const int targetSlot = firstSlotForMeasure(measureIndex);
+    if (targetSlot < 0)
+        return;
+
+    const int targetMeasure = m_measures[targetSlot].sourceMeasureIndex;
+    double targetQn = m_measures[targetSlot].startQn;
 
     if (m_activeTrackIndex >= 0 && m_activeTrackIndex < m_trackBeats.size()) {
         const QVector<TrackBeatSpan> &spans = m_trackBeats[m_activeTrackIndex];
         for (const TrackBeatSpan &span : spans) {
-            if (span.measureIndex == clampedMeasure && span.beatIndex == beatIndex) {
+            if (span.slotIndex == targetSlot && span.measureIndex == targetMeasure && span.beatIndex == beatIndex) {
                 targetQn = span.startQn;
                 break;
             }
@@ -694,23 +706,25 @@ void AudioSyncWorker::rebuildTimeline() {
     for (const Track &t : m_doc.tracks)
         maxMeasures = qMax(maxMeasures, static_cast<int>(t.measures.size()));
 
-    if (maxMeasures == 0)
+    const QVector<int> order = buildPlaybackMeasureOrder(m_doc);
+    if (maxMeasures == 0 || order.isEmpty())
         return;
 
-    m_measures.resize(maxMeasures);
+    m_measures.resize(order.size());
     int lastTempo = 120;
     int lastNum = 4;
     int lastDen = 4;
     double cursorQn = 0.0;
     double cursorSec = 0.0;
 
-    for (int m = 0; m < maxMeasures; ++m) {
+    for (int slotIdx = 0; slotIdx < order.size(); ++slotIdx) {
+        const int srcMeasure = order[slotIdx];
         int tempo = lastTempo;
         int num = lastNum;
         int den = lastDen;
         for (const Track &t : m_doc.tracks) {
-            if (m < t.measures.size()) {
-                const Measure &meas = t.measures[m];
+            if (srcMeasure < t.measures.size()) {
+                const Measure &meas = t.measures[srcMeasure];
                 if (meas.tempo > 0)
                     tempo = meas.tempo;
                 if (meas.timeSigNum > 0)
@@ -726,7 +740,7 @@ void AudioSyncWorker::rebuildTimeline() {
 
         const double measureLenQn = static_cast<double>(num) * (4.0 / static_cast<double>(den));
         const double measureDurSec = measureLenQn * (60.0 / static_cast<double>(qMax(20, tempo)));
-        m_measures[m] = MeasureTimeline{cursorQn, cursorQn + measureLenQn, cursorSec, cursorSec + measureDurSec, tempo, num, den};
+        m_measures[slotIdx] = MeasureTimeline{srcMeasure, cursorQn, cursorQn + measureLenQn, cursorSec, cursorSec + measureDurSec, tempo, num, den};
         cursorQn += measureLenQn;
         cursorSec += measureDurSec;
     }
@@ -736,16 +750,19 @@ void AudioSyncWorker::rebuildTimeline() {
     m_trackBeats.resize(m_doc.tracks.size());
     for (int ti = 0; ti < m_doc.tracks.size(); ++ti) {
         const Track &track = m_doc.tracks[ti];
-        for (int mi = 0; mi < track.measures.size(); ++mi) {
+        for (int slotIdx = 0; slotIdx < m_measures.size(); ++slotIdx) {
+            const MeasureTimeline &mt = m_measures[slotIdx];
+            const int mi = mt.sourceMeasureIndex;
+            if (mi < 0 || mi >= track.measures.size())
+                continue;
             const Measure &meas = track.measures[mi];
-            const MeasureTimeline &mt = m_measures[mi];
             double beatOffset = 0.0;
             for (int bi = 0; bi < meas.beats.size(); ++bi) {
                 const double durQn = beatDurationQn(meas.beats[bi]);
                 const double beatStart = mt.startQn + beatOffset;
                 const double beatEnd = qMin(mt.endQn, beatStart + durQn);
                 beatOffset += durQn;
-                m_trackBeats[ti].append(TrackBeatSpan{mi, bi, beatStart, beatEnd});
+                m_trackBeats[ti].append(TrackBeatSpan{slotIdx, mi, bi, beatStart, beatEnd});
             }
         }
     }
@@ -762,9 +779,10 @@ void AudioSyncWorker::rebuildTimeline() {
             continue;
         if (sp.measureIndex < 0 || sp.measureIndex > maxMeasures)
             continue;
-        const double anchorQn = (sp.measureIndex == maxMeasures)
+        const int anchorSlot = sp.measureIndex < maxMeasures ? firstSlotForMeasure(sp.measureIndex) : -1;
+        const double anchorQn = (sp.measureIndex == maxMeasures || anchorSlot < 0)
             ? m_totalQn
-            : m_measures[sp.measureIndex].startQn;
+            : m_measures[anchorSlot].startQn;
 
         if (!m_syncAnchors.isEmpty()) {
             SyncAnchor &prev = m_syncAnchors.last();
@@ -966,6 +984,27 @@ int AudioSyncWorker::measureIndexAtQn(double qn) const {
     return static_cast<int>(std::distance(m_measures.begin(), it));
 }
 
+int AudioSyncWorker::firstSlotForMeasure(int measureIndex) const {
+    if (m_measures.isEmpty())
+        return -1;
+    const int clamped = qMax(0, measureIndex);
+    for (int i = 0; i < m_measures.size(); ++i) {
+        if (m_measures[i].sourceMeasureIndex == clamped)
+            return i;
+    }
+    return static_cast<int>(m_measures.size()) - 1;
+}
+
+int AudioSyncWorker::loopEndSlotForMeasure(int startSlot, int endMeasureIndex) const {
+    if (m_measures.isEmpty() || startSlot < 0 || startSlot >= m_measures.size())
+        return -1;
+    for (int i = startSlot; i < m_measures.size(); ++i) {
+        if (m_measures[i].sourceMeasureIndex == endMeasureIndex)
+            return i;
+    }
+    return firstSlotForMeasure(endMeasureIndex);
+}
+
 void AudioSyncWorker::resetMetronomeForQn(double qn) {
     if (m_measures.isEmpty())
         return;
@@ -1017,7 +1056,8 @@ void AudioSyncWorker::emitPlayheadForQn(double qn, bool force) {
     if (m_measures.isEmpty())
         return;
 
-    const int mi = measureIndexAtQn(qn);
+    const int slotIdx = measureIndexAtQn(qn);
+    const int mi = m_measures[slotIdx].sourceMeasureIndex;
     int bi = 0;
 
     if (m_activeTrackIndex >= 0 && m_activeTrackIndex < m_trackBeats.size()) {
@@ -1029,7 +1069,7 @@ void AudioSyncWorker::emitPlayheadForQn(double qn, bool force) {
             [](double target, const TrackBeatSpan &s) { return target < s.startQn; });
         if (it != spans.begin()) {
             --it;
-            if (it->measureIndex == mi)
+            if (it->slotIndex == slotIdx)
                 bi = it->beatIndex;
         }
     }
@@ -1183,15 +1223,18 @@ qint64 AudioSyncWorker::renderFrames(float *interleavedOut, qint64 maxFrames) {
             continue;
         }
 
-        const bool loopActive = m_loopEnabled
-            && m_loopStartMeasure >= 0
-            && m_loopEndMeasure >= m_loopStartMeasure
-            && m_loopEndMeasure < m_measures.size();
+        const int loopStartSlot = (m_loopEnabled && m_loopStartMeasure >= 0 && m_loopEndMeasure >= m_loopStartMeasure)
+            ? firstSlotForMeasure(m_loopStartMeasure)
+            : -1;
+        const int loopEndSlot = loopStartSlot >= 0
+            ? loopEndSlotForMeasure(loopStartSlot, m_loopEndMeasure)
+            : -1;
+        const bool loopActive = loopStartSlot >= 0 && loopEndSlot >= loopStartSlot;
         const double loopStartSec = loopActive
-            ? qBound(0.0, qnToAudioSec(m_measures[m_loopStartMeasure].startQn), m_audioDurationSec)
+            ? qBound(0.0, qnToAudioSec(m_measures[loopStartSlot].startQn), m_audioDurationSec)
             : 0.0;
         const double boundarySec = loopActive
-            ? qBound(loopStartSec, qnToAudioSec(m_measures[m_loopEndMeasure].endQn), m_audioDurationSec)
+            ? qBound(loopStartSec, qnToAudioSec(m_measures[loopEndSlot].endQn), m_audioDurationSec)
             : m_audioDurationSec;
         const qint64 boundaryFrame = qBound<qint64>(
             0,
@@ -1280,7 +1323,7 @@ qint64 AudioSyncWorker::renderFrames(float *interleavedOut, qint64 maxFrames) {
                     m_stretcher->setTimeRatio(100.0 / static_cast<double>(m_speedPercent));
                     emit speedPercentUpdated(m_speedPercent);
                 }
-                const double loopStartQn = m_measures[m_loopStartMeasure].startQn;
+                const double loopStartQn = m_measures[loopStartSlot].startQn;
                 resetMetronomeForQn(loopStartQn);
                 emitPlayheadForQn(loopStartQn, true);
             } else {

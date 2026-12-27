@@ -367,3 +367,57 @@ TabDocument createBlankDocument(const QString &title,
     doc.tracks.append(track);
     return doc;
 }
+
+QVector<int> buildPlaybackMeasureOrder(const TabDocument &doc) {
+    constexpr int kMaxExpandedMeasures = 4096;
+
+    int measureCount = 0;
+    for (const Track &t : doc.tracks)
+        measureCount = std::max(measureCount, static_cast<int>(t.measures.size()));
+
+    QVector<int> order;
+    if (measureCount <= 0)
+        return order;
+
+    QVector<bool> repeatOpen(measureCount, false);
+    QVector<int> repeatClose(measureCount, 0);
+    for (int m = 0; m < measureCount; ++m) {
+        for (const Track &t : doc.tracks) {
+            if (m < t.measures.size()) {
+                repeatOpen[m] = t.measures[m].repeatOpen;
+                repeatClose[m] = t.measures[m].repeatClose;
+                break;
+            }
+        }
+    }
+
+    QVector<int> remainingRepeats(measureCount, -1);
+    int repeatStart = 0;
+    int m = 0;
+    while (m < measureCount && order.size() < kMaxExpandedMeasures) {
+        if (repeatOpen[m])
+            repeatStart = m;
+
+        order.append(m);
+
+        if (repeatClose[m] > 0) {
+            const int totalPlays = std::max(2, repeatClose[m]);
+            if (remainingRepeats[m] < 0)
+                remainingRepeats[m] = totalPlays - 1;
+
+            if (remainingRepeats[m] > 0) {
+                --remainingRepeats[m];
+                for (int i = repeatStart; i < m; ++i)
+                    remainingRepeats[i] = -1;
+                m = repeatStart;
+                continue;
+            }
+
+            remainingRepeats[m] = -1;
+            repeatStart = m + 1;
+        }
+        ++m;
+    }
+
+    return order;
+}
