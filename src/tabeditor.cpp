@@ -120,6 +120,11 @@ void TabEditor::updateSavedTrackMix(int trackIndex, double volume, bool muted, b
     t.solo = solo;
 }
 
+void TabEditor::syncAudioOffset(const TabDocument &doc) {
+    m_savedSnapshot.hasAudioOffset = doc.hasAudioOffset;
+    m_savedSnapshot.audioOffsetMs = doc.audioOffsetMs;
+}
+
 bool TabEditor::isDirty(const TabDocument &current) const {
     if (!current.isValid())
         return false;

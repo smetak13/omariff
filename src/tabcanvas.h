@@ -65,6 +65,7 @@ protected:
     void mousePressEvent(QMouseEvent *event) override;
     void mouseMoveEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
+    void mouseUngrabEvent() override;
 
 private:
     struct BeatLayout {
@@ -103,6 +104,7 @@ private:
     void emitPlayheadRow();
     void emitCursorRow();
     HitResult hitTest(const QPointF &pos) const;
+    int nearestMeasureAt(const QPointF &pos) const;
 
     void drawRow(QPainter *painter, const Track &track, const RowLayout &row);
     void drawClef(QPainter *painter, const Track &track, const RowLayout &row, int numStrings);
@@ -133,4 +135,5 @@ private:
     int m_pressBeat = 0;
     int m_pressString = 0;
     int m_dragHoverMeasure = -1;
+    int m_loopAnchorMeasure = -1;
 };

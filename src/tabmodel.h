@@ -100,6 +100,8 @@ struct TabDocument {
     int songsterrSongId = 0;
     int songsterrRevisionId = 0;
     QString youtubeVideoId;
+    bool hasAudioOffset = false;
+    int audioOffsetMs = 0;
     QVector<SyncPoint> syncPoints;
     QVector<Track> tracks;
 

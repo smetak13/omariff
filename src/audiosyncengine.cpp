@@ -127,6 +127,7 @@ public slots:
     void setCountInBars(int bars);
     void setLoopState(bool enabled, int startMeasure, int endMeasure);
     void setGradualSpeedup(bool enabled, int startPercent, int stepPercent, int targetPercent);
+    void setManualAudioOffset(bool enabled, int offsetMs);
 
     void loadAudioFile(const QString &filePath, bool autoPlay);
     void unloadAudio();
@@ -141,6 +142,7 @@ signals:
     void playheadUpdated(int measureIndex, int beatIndex);
     void countInUpdated(bool active, int currentBeat, int totalBeats);
     void speedPercentUpdated(int percent);
+    void audioOffsetUpdated(int effectiveOffsetMs, bool isAuto);
     void playbackFinished();
     void errorOccurred(const QString &message);
 
@@ -173,6 +175,9 @@ private:
     bool ensureAudioSinkStarted();
     void stopAudioSink();
     void rebuildTimeline();
+    double effectiveOffsetSec() const;
+    void emitAudioOffset();
+    double detectLeadingSilenceSec(QFile &file, qint64 dataOffset, qint64 totalFrames) const;
     double linearQnToSec(double qn) const;
     double linearSecToQn(double sec) const;
     double qnToAudioSec(double qn) const;
@@ -197,6 +202,11 @@ private:
     double m_audioDurationSec = 0.0;
     qint64 m_readFrame = 0;
     bool m_fedFinal = false;
+    qint64 m_discardOutputFrames = 0;
+    double m_detectedOnsetSec = 0.0;
+    double m_firstTabNoteSec = 0.0;
+    bool m_hasManualAudioOffset = false;
+    int m_manualAudioOffsetMs = 0;
 
     TabDocument m_doc;
     int m_activeTrackIndex = 0;
@@ -349,6 +359,8 @@ bool AudioSyncWorker::openWavFile(const QString &filePath, QString *errorOut) {
         return false;
     }
 
+    m_detectedOnsetSec = detectLeadingSilenceSec(file, dataOffset, totalFrames);
+
     file.close();
     m_wavFile.setFileName(filePath);
     if (!m_wavFile.open(QIODevice::ReadOnly)) {
@@ -375,6 +387,8 @@ void AudioSyncWorker::closeWavFile() {
     m_audioDurationSec = 0.0;
     m_readFrame = 0;
     m_fedFinal = false;
+    m_discardOutputFrames = 0;
+    m_detectedOnsetSec = 0.0;
 }
 
 bool AudioSyncWorker::ensureStretcherReady() {
@@ -453,6 +467,8 @@ void AudioSyncWorker::setDocument(const TabDocument &doc, int activeTrackIndex) 
 
     m_doc = doc;
     m_activeTrackIndex = activeTrackIndex;
+    m_hasManualAudioOffset = doc.hasAudioOffset;
+    m_manualAudioOffsetMs = qBound(-15000, doc.audioOffsetMs, 15000);
     m_pendingSeekQn = 0.0;
     m_audioPosSec = 0.0;
     m_lastEmittedMeasure = -1;
@@ -460,6 +476,7 @@ void AudioSyncWorker::setDocument(const TabDocument &doc, int activeTrackIndex) 
     m_click = ClickState{};
 
     rebuildTimeline();
+    emitAudioOffset();
     resetMetronomeForQn(0.0);
 
     if (wasPlaying)
@@ -499,6 +516,17 @@ void AudioSyncWorker::setGradualSpeedup(bool enabled, int startPercent, int step
     m_gradualTargetPercent = qBound(m_gradualStartPercent, targetPercent, 200);
 }
 
+void AudioSyncWorker::setManualAudioOffset(bool enabled, int offsetMs) {
+    const double curQn = audioSecToQn(m_audioPosSec);
+    m_hasManualAudioOffset = enabled;
+    m_manualAudioOffsetMs = qBound(-15000, offsetMs, 15000);
+    emitAudioOffset();
+    if (m_wavFile.isOpen()) {
+        resetStreamPositionForSec(qBound(0.0, qnToAudioSec(curQn), m_audioDurationSec));
+        resetMetronomeForQn(curQn);
+    }
+}
+
 void AudioSyncWorker::loadAudioFile(const QString &filePath, bool autoPlay) {
     if (m_loadedPath != filePath || !m_wavFile.isOpen()) {
         QString err;
@@ -507,6 +535,7 @@ void AudioSyncWorker::loadAudioFile(const QString &filePath, bool autoPlay) {
             emit playingChanged(false);
             return;
         }
+        emitAudioOffset();
         const double targetSec = qBound(0.0, qnToAudioSec(m_pendingSeekQn), m_audioDurationSec);
         resetStreamPositionForSec(targetSec);
         resetMetronomeForQn(audioSecToQn(m_audioPosSec));
@@ -738,6 +767,86 @@ void AudioSyncWorker::rebuildTimeline() {
         }
         m_syncAnchors.append(SyncAnchor{anchorQn, sp.timeSec});
     }
+
+    double firstNoteQn = -1.0;
+    for (int ti = 0; ti < m_trackBeats.size(); ++ti) {
+        const Track &track = m_doc.tracks[ti];
+        for (const TrackBeatSpan &span : m_trackBeats[ti]) {
+            if (span.measureIndex >= track.measures.size())
+                continue;
+            const Measure &meas = track.measures[span.measureIndex];
+            if (span.beatIndex >= meas.beats.size())
+                continue;
+            const Beat &beat = meas.beats[span.beatIndex];
+            if (!beat.rest && !beat.notes.isEmpty()) {
+                if (firstNoteQn < 0.0 || span.startQn < firstNoteQn)
+                    firstNoteQn = span.startQn;
+                break;
+            }
+        }
+    }
+    m_firstTabNoteSec = firstNoteQn > 0.0 ? linearQnToSec(firstNoteQn) : 0.0;
+}
+
+double AudioSyncWorker::effectiveOffsetSec() const {
+    if (m_hasManualAudioOffset)
+        return static_cast<double>(m_manualAudioOffsetMs) / 1000.0;
+    if (m_syncAnchors.isEmpty())
+        return qMax(0.0, m_detectedOnsetSec - m_firstTabNoteSec);
+    return 0.0;
+}
+
+void AudioSyncWorker::emitAudioOffset() {
+    const int offsetMs = static_cast<int>(std::llround(effectiveOffsetSec() * 1000.0));
+    emit audioOffsetUpdated(offsetMs, !m_hasManualAudioOffset);
+}
+
+double AudioSyncWorker::detectLeadingSilenceSec(QFile &file, qint64 dataOffset, qint64 totalFrames) const {
+    constexpr qint64 kHopFrames = 441;
+    constexpr qint64 kMaxScanFrames = kSampleRate * 30;
+    constexpr float kRmsThreshold = 0.020f;
+    constexpr float kPeakThreshold = 0.035f;
+
+    const qint64 scanLimit = qMin<qint64>(totalFrames, kMaxScanFrames);
+    const qint64 maxHops = scanLimit / kHopFrames;
+    if (maxHops <= 0)
+        return 0.0;
+
+    QVector<float> buf(kHopFrames * kChannels, 0.0f);
+    if (!file.seek(dataOffset))
+        return 0.0;
+
+    int consecutiveActive = 0;
+    qint64 firstActiveHop = -1;
+    const qint64 hopBytes = kHopFrames * static_cast<qint64>(sizeof(float) * kChannels);
+
+    for (qint64 hop = 0; hop < maxHops; ++hop) {
+        if (file.read(reinterpret_cast<char *>(buf.data()), hopBytes) != hopBytes)
+            break;
+
+        double sumSq = 0.0;
+        float peak = 0.0f;
+        for (qint64 i = 0; i < kHopFrames * kChannels; ++i) {
+            const float s = buf[i];
+            sumSq += static_cast<double>(s) * static_cast<double>(s);
+            const float absS = std::abs(s);
+            if (absS > peak)
+                peak = absS;
+        }
+        const float rms = static_cast<float>(std::sqrt(sumSq / static_cast<double>(kHopFrames * kChannels)));
+
+        if (rms > kRmsThreshold || peak > kPeakThreshold) {
+            if (consecutiveActive == 0)
+                firstActiveHop = hop;
+            ++consecutiveActive;
+            if (consecutiveActive >= 2)
+                return qMax(0.0, static_cast<double>(firstActiveHop - 1) * 0.010);
+        } else {
+            consecutiveActive = 0;
+            firstActiveHop = -1;
+        }
+    }
+    return 0.0;
 }
 
 double AudioSyncWorker::linearQnToSec(double qn) const {
@@ -774,19 +883,20 @@ double AudioSyncWorker::linearSecToQn(double sec) const {
 }
 
 double AudioSyncWorker::qnToAudioSec(double qn) const {
+    const double offset = effectiveOffsetSec();
     if (m_syncAnchors.isEmpty())
-        return linearQnToSec(qn);
+        return qMax(0.0, linearQnToSec(qn) + offset);
 
     const SyncAnchor &first = m_syncAnchors.first();
     if (qn <= first.qn) {
         const double deltaLin = linearQnToSec(first.qn) - linearQnToSec(qn);
-        return qMax(0.0, first.timeSec - deltaLin);
+        return qMax(0.0, first.timeSec - deltaLin + offset);
     }
 
     const SyncAnchor &last = m_syncAnchors.last();
     if (qn >= last.qn) {
         const double deltaLin = linearQnToSec(qn) - linearQnToSec(last.qn);
-        return last.timeSec + deltaLin;
+        return qMax(0.0, last.timeSec + deltaLin + offset);
     }
 
     auto it = std::upper_bound(
@@ -798,37 +908,38 @@ double AudioSyncWorker::qnToAudioSec(double qn) const {
     const SyncAnchor &a = *(it - 1);
     const double spanQn = qMax(1e-6, b.qn - a.qn);
     const double frac = qBound(0.0, (qn - a.qn) / spanQn, 1.0);
-    return a.timeSec + frac * (b.timeSec - a.timeSec);
+    return qMax(0.0, a.timeSec + frac * (b.timeSec - a.timeSec) + offset);
 }
 
 double AudioSyncWorker::audioSecToQn(double sec) const {
+    const double adjSec = sec - effectiveOffsetSec();
     if (m_syncAnchors.isEmpty())
-        return linearSecToQn(sec);
+        return linearSecToQn(adjSec);
 
     const SyncAnchor &first = m_syncAnchors.first();
-    if (sec <= first.timeSec) {
+    if (adjSec <= first.timeSec) {
         if (first.qn <= 1e-6)
             return 0.0;
         const double linAtFirst = linearQnToSec(first.qn);
-        const double deltaSec = first.timeSec - sec;
+        const double deltaSec = first.timeSec - adjSec;
         return linearSecToQn(qMax(0.0, linAtFirst - deltaSec));
     }
 
     const SyncAnchor &last = m_syncAnchors.last();
-    if (sec >= last.timeSec) {
+    if (adjSec >= last.timeSec) {
         const double linAtLast = linearQnToSec(last.qn);
-        return linearSecToQn(linAtLast + (sec - last.timeSec));
+        return linearSecToQn(linAtLast + (adjSec - last.timeSec));
     }
 
     auto it = std::upper_bound(
         m_syncAnchors.begin(),
         m_syncAnchors.end(),
-        sec,
+        adjSec,
         [](double target, const SyncAnchor &a) { return target < a.timeSec; });
     const SyncAnchor &b = *it;
     const SyncAnchor &a = *(it - 1);
     const double spanSec = qMax(1e-6, b.timeSec - a.timeSec);
-    const double frac = qBound(0.0, (sec - a.timeSec) / spanSec, 1.0);
+    const double frac = qBound(0.0, (adjSec - a.timeSec) / spanSec, 1.0);
     return a.qn + frac * (b.qn - a.qn);
 }
 
@@ -872,10 +983,23 @@ void AudioSyncWorker::resetStreamPositionForSec(double sec) {
     m_audioPosSec = qBound(0.0, sec, m_audioDurationSec);
     m_readFrame = qBound<qint64>(0, std::llround(m_audioPosSec * static_cast<double>(kSampleRate)), m_totalFrames);
     m_fedFinal = false;
+    m_discardOutputFrames = 0;
     if (m_stretcher) {
         m_stretcher->reset();
         m_stretcher->setPitchScale(1.0);
         m_stretcher->setTimeRatio(100.0 / static_cast<double>(m_speedPercent));
+        qint64 padRemaining = static_cast<qint64>(m_stretcher->getPreferredStartPad());
+        if (padRemaining > 0) {
+            std::fill_n(m_inLeft.data(), kMaxFeedFrames, 0.0f);
+            std::fill_n(m_inRight.data(), kMaxFeedFrames, 0.0f);
+            const float *inPtrs[2] = {m_inLeft.data(), m_inRight.data()};
+            while (padRemaining > 0) {
+                const qint64 chunk = qMin<qint64>(padRemaining, kMaxFeedFrames);
+                m_stretcher->process(inPtrs, static_cast<size_t>(chunk), false);
+                padRemaining -= chunk;
+            }
+        }
+        m_discardOutputFrames = static_cast<qint64>(m_stretcher->getStartDelay());
     }
 }
 
@@ -1071,6 +1195,16 @@ qint64 AudioSyncWorker::renderFrames(float *interleavedOut, qint64 maxFrames) {
             avail = m_stretcher->available();
         }
 
+        if (avail > 0 && m_discardOutputFrames > 0) {
+            const size_t toDiscard = qMin<size_t>(
+                static_cast<size_t>(avail),
+                qMin<size_t>(static_cast<size_t>(m_discardOutputFrames), static_cast<size_t>(kMaxFeedFrames)));
+            float *outPtrs[2] = {m_outLeft.data(), m_outRight.data()};
+            const size_t got = m_stretcher->retrieve(outPtrs, toDiscard);
+            m_discardOutputFrames -= static_cast<qint64>(got);
+            continue;
+        }
+
         if (avail > 0) {
             const size_t toGet = qMin<size_t>(
                 static_cast<size_t>(avail),
@@ -1115,7 +1249,13 @@ qint64 AudioSyncWorker::renderFrames(float *interleavedOut, qint64 maxFrames) {
                 m_samplesSincePlayheadEmit += static_cast<int>(got);
                 if (m_samplesSincePlayheadEmit >= 1024) {
                     m_samplesSincePlayheadEmit = 0;
-                    emitPlayheadForQn(audioSecToQn(m_audioPosSec));
+                    double queuedSec = 0.0;
+                    if (m_audioSink) {
+                        const qint64 queuedBytes = qMax<qint64>(0, m_audioSink->bufferSize() - m_audioSink->bytesFree());
+                        const double bytesPerSec = static_cast<double>(kSampleRate * kChannels) * static_cast<double>(sizeof(float));
+                        queuedSec = qBound(0.0, (static_cast<double>(queuedBytes) / bytesPerSec) * speedScale, 0.25);
+                    }
+                    emitPlayheadForQn(audioSecToQn(qMax(0.0, m_audioPosSec - queuedSec)));
                 }
             }
         }
@@ -1166,6 +1306,13 @@ AudioSyncEngine::AudioSyncEngine(QObject *parent)
     connect(m_worker, &AudioSyncWorker::playheadUpdated, this, &AudioSyncEngine::playheadUpdated);
     connect(m_worker, &AudioSyncWorker::countInUpdated, this, &AudioSyncEngine::countInUpdated);
     connect(m_worker, &AudioSyncWorker::speedPercentUpdated, this, &AudioSyncEngine::speedPercentUpdated);
+    connect(m_worker, &AudioSyncWorker::audioOffsetUpdated, this, [this](int offsetMs, bool isAuto) {
+        if (m_effectiveAudioOffsetMs == offsetMs && m_audioOffsetIsAuto == isAuto)
+            return;
+        m_effectiveAudioOffsetMs = offsetMs;
+        m_audioOffsetIsAuto = isAuto;
+        emit audioOffsetChanged(offsetMs, isAuto);
+    });
     connect(m_worker, &AudioSyncWorker::playbackFinished, this, &AudioSyncEngine::playbackFinished);
     connect(m_worker, &AudioSyncWorker::errorOccurred, this, &AudioSyncEngine::errorOccurred);
 
@@ -1244,6 +1391,13 @@ void AudioSyncEngine::setGradualSpeedup(bool enabled, int startPercent, int step
         [worker = m_worker, enabled, startPercent, stepPercent, targetPercent]() {
             worker->setGradualSpeedup(enabled, startPercent, stepPercent, targetPercent);
         },
+        Qt::QueuedConnection);
+}
+
+void AudioSyncEngine::setManualAudioOffset(bool enabled, int offsetMs) {
+    QMetaObject::invokeMethod(
+        m_worker,
+        [worker = m_worker, enabled, offsetMs]() { worker->setManualAudioOffset(enabled, offsetMs); },
         Qt::QueuedConnection);
 }
 

@@ -184,6 +184,13 @@ Backend::Backend(QObject *parent, FilePicker *filePicker)
     });
     connect(&m_audioSyncEngine, &AudioSyncEngine::loadingChanged, this, &Backend::audioLoadingChanged);
     connect(&m_audioSyncEngine, &AudioSyncEngine::statusChanged, this, &Backend::audioStatusChanged);
+    connect(&m_audioSyncEngine, &AudioSyncEngine::audioOffsetChanged, this, [this](int offsetMs, bool isAuto) {
+        if (m_audioOffsetMs == offsetMs && m_audioOffsetAuto == isAuto)
+            return;
+        m_audioOffsetMs = offsetMs;
+        m_audioOffsetAuto = isAuto;
+        emit audioOffsetChanged();
+    });
     connect(&m_audioSyncEngine, &AudioSyncEngine::playbackFinished, this, [this]() {
         if (audioSource() != QLatin1String("original"))
             return;
@@ -698,6 +705,33 @@ void Backend::setTransposeSemitones(int semitones) {
     emit activeTrackTuningChanged();
     if (prevEffectiveSource != audioSource())
         emit audioSourceChanged();
+}
+
+void Backend::nudgeAudioOffset(int deltaMs) {
+    setAudioOffsetMs(m_audioOffsetMs + deltaMs);
+}
+
+void Backend::setAudioOffsetMs(int offsetMs) {
+    if (!m_currentTab.isValid())
+        return;
+    const int clamped = qBound(-15000, offsetMs, 15000);
+    m_currentTab.hasAudioOffset = true;
+    m_currentTab.audioOffsetMs = clamped;
+    m_tabEditor.syncAudioOffset(m_currentTab);
+    m_audioSyncEngine.setManualAudioOffset(true, clamped);
+    if (m_library.hasLocalTab(m_currentTab.id))
+        m_library.saveTab(m_currentTab);
+}
+
+void Backend::resetAudioOffsetAuto() {
+    if (!m_currentTab.isValid())
+        return;
+    m_currentTab.hasAudioOffset = false;
+    m_currentTab.audioOffsetMs = 0;
+    m_tabEditor.syncAudioOffset(m_currentTab);
+    m_audioSyncEngine.setManualAudioOffset(false, 0);
+    if (m_library.hasLocalTab(m_currentTab.id))
+        m_library.saveTab(m_currentTab);
 }
 
 void Backend::setEditMode(bool enabled) {

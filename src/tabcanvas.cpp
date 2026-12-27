@@ -150,10 +150,12 @@ void TabCanvas::setTabBackend(QObject *obj) {
     m_backend = next;
     if (m_backend) {
         connect(m_backend, &Backend::currentTabChanged, this, [this]() {
+            m_loopAnchorMeasure = -1;
             relayout();
             update();
         });
         connect(m_backend, &Backend::activeTrackIndexChanged, this, [this]() {
+            m_loopAnchorMeasure = -1;
             relayout();
             update();
         });
@@ -463,6 +465,43 @@ TabCanvas::HitResult TabCanvas::hitTest(const QPointF &pos) const {
     return HitResult{-1, 0, 0};
 }
 
+int TabCanvas::nearestMeasureAt(const QPointF &pos) const {
+    if (m_measures.isEmpty())
+        return -1;
+
+    int bestRow = -1;
+    qreal bestRowDist = 1e12;
+    for (int ri = 0; ri < m_rows.size(); ++ri) {
+        const RowLayout &row = m_rows[ri];
+        qreal dist = 0.0;
+        if (pos.y() < row.y)
+            dist = row.y - pos.y();
+        else if (pos.y() > row.y + row.height)
+            dist = pos.y() - (row.y + row.height);
+        if (dist < bestRowDist) {
+            bestRowDist = dist;
+            bestRow = ri;
+        }
+    }
+
+    int bestMeasure = -1;
+    qreal bestDistX = 1e12;
+    for (const MeasureLayout &ml : m_measures) {
+        if (bestRow >= 0 && ml.rowIndex != bestRow)
+            continue;
+        qreal dx = 0.0;
+        if (pos.x() < ml.rect.left())
+            dx = ml.rect.left() - pos.x();
+        else if (pos.x() > ml.rect.right())
+            dx = pos.x() - ml.rect.right();
+        if (dx < bestDistX) {
+            bestDistX = dx;
+            bestMeasure = ml.measureIndex;
+        }
+    }
+    return bestMeasure;
+}
+
 void TabCanvas::mousePressEvent(QMouseEvent *event) {
     if (event->button() != Qt::LeftButton || !m_backend) {
         event->ignore();
@@ -473,6 +512,20 @@ void TabCanvas::mousePressEvent(QMouseEvent *event) {
         event->ignore();
         return;
     }
+    if (event->modifiers() & Qt::ShiftModifier) {
+        int anchor = m_loopAnchorMeasure >= 0
+            ? m_loopAnchorMeasure
+            : (m_backend->loopStartMeasure() >= 0
+                ? m_backend->loopStartMeasure()
+                : (m_backend->editMode() ? m_backend->cursorMeasure() : m_backend->playheadMeasure()));
+        anchor = std::clamp(anchor, 0, static_cast<int>(m_measures.size()) - 1);
+        m_loopAnchorMeasure = anchor;
+        m_backend->setLoopRange(anchor, hit.measureIndex);
+        update();
+        event->accept();
+        return;
+    }
+    setKeepMouseGrab(true);
     m_mousePressed = true;
     m_draggingLoop = false;
     m_pressPos = event->position();
@@ -490,16 +543,18 @@ void TabCanvas::mouseMoveEvent(QMouseEvent *event) {
     }
     const QPointF delta = event->position() - m_pressPos;
     const HitResult hit = hitTest(event->position());
+    int targetMeasure = hit.measureIndex;
     if (!m_draggingLoop) {
         if (std::hypot(delta.x(), delta.y()) >= kDragThreshold
-            || (hit.measureIndex >= 0 && hit.measureIndex != m_pressMeasure)) {
+            || (targetMeasure >= 0 && targetMeasure != m_pressMeasure)) {
             m_draggingLoop = true;
         }
     }
-    if (m_draggingLoop && hit.measureIndex >= 0 && hit.measureIndex != m_dragHoverMeasure) {
-        m_dragHoverMeasure = hit.measureIndex;
-        update();
-    } else if (m_draggingLoop) {
+    if (m_draggingLoop) {
+        if (targetMeasure < 0)
+            targetMeasure = nearestMeasureAt(event->position());
+        if (targetMeasure >= 0 && targetMeasure != m_dragHoverMeasure)
+            m_dragHoverMeasure = targetMeasure;
         update();
     }
     event->accept();
@@ -510,6 +565,7 @@ void TabCanvas::mouseReleaseEvent(QMouseEvent *event) {
         event->ignore();
         return;
     }
+    setKeepMouseGrab(false);
     const bool wasDragging = m_draggingLoop;
     const int startM = m_pressMeasure;
     const int endM = m_dragHoverMeasure >= 0 ? m_dragHoverMeasure : m_pressMeasure;
@@ -523,7 +579,9 @@ void TabCanvas::mouseReleaseEvent(QMouseEvent *event) {
 
     if (wasDragging && startM >= 0) {
         m_backend->setLoopRange(startM, endM);
+        m_loopAnchorMeasure = std::min(startM, endM);
     } else if (startM >= 0) {
+        m_loopAnchorMeasure = startM;
         if (m_backend->editMode())
             m_backend->handleEditCanvasClick(startM, beat, stringIdx);
         else
@@ -531,6 +589,15 @@ void TabCanvas::mouseReleaseEvent(QMouseEvent *event) {
     }
     update();
     event->accept();
+}
+
+void TabCanvas::mouseUngrabEvent() {
+    m_mousePressed = false;
+    m_draggingLoop = false;
+    m_pressMeasure = -1;
+    m_dragHoverMeasure = -1;
+    setKeepMouseGrab(false);
+    update();
 }
 
 void TabCanvas::paint(QPainter *painter) {

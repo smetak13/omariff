@@ -30,6 +30,7 @@ public:
     void markSaved(const TabDocument &doc);
     void updateSavedFavorite(bool favorite);
     void updateSavedTrackMix(int trackIndex, double volume, bool muted, bool solo);
+    void syncAudioOffset(const TabDocument &doc);
     bool isDirty(const TabDocument &current) const;
 
     bool canUndo() const { return !m_undoStack.isEmpty(); }

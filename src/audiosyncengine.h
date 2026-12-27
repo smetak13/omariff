@@ -24,6 +24,7 @@ public:
     void setCountInBars(int bars);
     void setLoopState(bool enabled, int startMeasure, int endMeasure);
     void setGradualSpeedup(bool enabled, int startPercent, int stepPercent, int targetPercent);
+    void setManualAudioOffset(bool enabled, int offsetMs);
 
     void play();
     void pause();
@@ -33,6 +34,8 @@ public:
 
     bool isLoading() const { return m_loading; }
     QString statusMessage() const { return m_statusMessage; }
+    int effectiveAudioOffsetMs() const { return m_effectiveAudioOffsetMs; }
+    bool audioOffsetIsAuto() const { return m_audioOffsetIsAuto; }
     QString cacheFilePath() const;
 
 signals:
@@ -40,6 +43,7 @@ signals:
     void playheadUpdated(int measureIndex, int beatIndex);
     void countInUpdated(bool active, int currentBeat, int totalBeats);
     void speedPercentUpdated(int percent);
+    void audioOffsetChanged(int effectiveOffsetMs, bool isAuto);
     void loadingChanged(bool loading);
     void statusChanged(const QString &message);
     void playbackFinished();
@@ -70,6 +74,8 @@ private:
     bool m_loading = false;
     bool m_playWhenReady = false;
     QString m_statusMessage;
+    int m_effectiveAudioOffsetMs = 0;
+    bool m_audioOffsetIsAuto = true;
 
     DownloadStage m_stage = DownloadStage::Idle;
     quint64 m_downloadGeneration = 0;

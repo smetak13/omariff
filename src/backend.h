@@ -54,6 +54,8 @@ class Backend : public QObject {
     Q_PROPERTY(bool originalAudioLocked READ originalAudioLocked NOTIFY transposeChanged)
     Q_PROPERTY(bool audioLoading READ audioLoading NOTIFY audioLoadingChanged)
     Q_PROPERTY(QString audioStatus READ audioStatus NOTIFY audioStatusChanged)
+    Q_PROPERTY(int audioOffsetMs READ audioOffsetMs NOTIFY audioOffsetChanged)
+    Q_PROPERTY(bool audioOffsetAuto READ audioOffsetAuto NOTIFY audioOffsetChanged)
     Q_PROPERTY(bool hasYoutubeVideoId READ hasYoutubeVideoId NOTIFY currentTabChanged)
     Q_PROPERTY(bool metronomeEnabled READ metronomeEnabled WRITE setMetronomeEnabled NOTIFY metronomeEnabledChanged)
     Q_PROPERTY(int countInBars READ countInBars WRITE setCountInBars NOTIFY countInBarsChanged)
@@ -152,6 +154,8 @@ public:
     bool originalAudioLocked() const { return m_transposeSemitones != 0; }
     bool audioLoading() const { return m_audioSyncEngine.isLoading(); }
     QString audioStatus() const { return m_audioSyncEngine.statusMessage(); }
+    int audioOffsetMs() const { return m_audioOffsetMs; }
+    bool audioOffsetAuto() const { return m_audioOffsetAuto; }
     bool hasYoutubeVideoId() const { return !m_currentTab.youtubeVideoId.trimmed().isEmpty(); }
     bool metronomeEnabled() const { return m_metronomeEnabled; }
     int countInBars() const { return m_countInBars; }
@@ -226,6 +230,9 @@ public:
     Q_INVOKABLE void setGradualStepPercent(int percent);
     Q_INVOKABLE void setGradualTargetPercent(int percent);
     Q_INVOKABLE void setTransposeSemitones(int semitones);
+    Q_INVOKABLE void nudgeAudioOffset(int deltaMs);
+    Q_INVOKABLE void setAudioOffsetMs(int offsetMs);
+    Q_INVOKABLE void resetAudioOffsetAuto();
     Q_INVOKABLE void setEditMode(bool enabled);
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
@@ -330,6 +337,7 @@ signals:
     void audioSourceChanged();
     void audioLoadingChanged();
     void audioStatusChanged();
+    void audioOffsetChanged();
     void metronomeEnabledChanged();
     void countInBarsChanged();
     void loopChanged();
@@ -397,6 +405,8 @@ private:
     int m_gradualStepPercent = 5;
     int m_gradualTargetPercent = 100;
     int m_transposeSemitones = 0;
+    int m_audioOffsetMs = 0;
+    bool m_audioOffsetAuto = true;
     bool m_editMode = false;
     bool m_mixerOpen = false;
     bool m_tunerOpen = false;

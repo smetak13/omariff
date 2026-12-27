@@ -20,6 +20,7 @@ Popup {
         { keys: "Home / 0", desc: qsTr("Jump to start (or loop start)") },
         { keys: "M", desc: qsTr("Toggle metronome") },
         { keys: "L", desc: qsTr("Toggle loop") },
+        { keys: "Shift + Click", desc: qsTr("Mark loop range from current bar") },
         { keys: "T", desc: qsTr("Toggle tuner drawer (outside edit mode)") },
         { keys: "E", desc: qsTr("Toggle Edit Mode") },
         { keys: "Ctrl+K", desc: qsTr("Quick-search / switch tab") },

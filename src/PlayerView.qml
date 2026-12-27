@@ -1238,6 +1238,39 @@ Item {
                         }
 
                         Button {
+                            id: syncBtn
+                            visible: backend.audioSource === "original"
+                            focusPolicy: Qt.NoFocus
+                            padding: 0
+                            topInset: 0
+                            bottomInset: 0
+                            leftInset: 0
+                            rightInset: 0
+                            implicitWidth: syncBtnLabel.implicitWidth + 20
+                            implicitHeight: 32
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Adjust original audio sync offset")
+                            onClicked: syncPopover.opened ? syncPopover.close() : syncPopover.open()
+                            background: Rectangle {
+                                radius: 16
+                                color: (syncPopover.opened || !backend.audioOffsetAuto)
+                                    ? win.accentTint
+                                    : (syncBtn.hovered ? Qt.alpha(theme.foreground, 0.07) : "transparent")
+                                border.width: (syncPopover.opened || !backend.audioOffsetAuto) ? 1 : 0
+                                border.color: win.accentBorder
+                            }
+                            contentItem: Label {
+                                id: syncBtnLabel
+                                text: qsTr("Sync")
+                                font.pixelSize: 12
+                                font.weight: Font.Medium
+                                color: (syncPopover.opened || !backend.audioOffsetAuto) ? theme.accent : win.mutedColor
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                        }
+
+                        Button {
                             id: transposeBtn
                             focusPolicy: Qt.NoFocus
                             padding: 0
@@ -1679,6 +1712,99 @@ Item {
                 font.pixelSize: 11
                 color: win.mutedColor
                 wrapMode: Text.WordWrap
+            }
+        }
+    }
+
+    Popup {
+        id: syncPopover
+        parent: syncBtn
+        x: Math.round((syncBtn.width - width) / 2)
+        y: -implicitHeight - 16
+        width: 296
+        padding: 16
+        modal: false
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+
+        background: Rectangle {
+            radius: win.cardRadius
+            color: win.dockColor
+            border.width: 1
+            border.color: win.borderColor
+        }
+
+        contentItem: ColumnLayout {
+            spacing: 12
+
+            RowLayout {
+                Layout.fillWidth: true
+
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Audio Sync")
+                    font.pixelSize: 13
+                    font.bold: true
+                    color: theme.foreground
+                }
+
+                Label {
+                    text: (backend.audioOffsetAuto ? qsTr("Auto ") : qsTr("Manual "))
+                        + (backend.audioOffsetMs >= 0 ? "+" : "")
+                        + backend.audioOffsetMs + " ms"
+                    font.pixelSize: 12
+                    font.family: "monospace"
+                    font.bold: true
+                    color: backend.audioOffsetAuto ? win.mutedColor : theme.accent
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+
+                PresetPill {
+                    Layout.fillWidth: true
+                    text: "-100ms"
+                    onClicked: backend.nudgeAudioOffset(-100)
+                }
+
+                PresetPill {
+                    Layout.fillWidth: true
+                    text: "-20ms"
+                    onClicked: backend.nudgeAudioOffset(-20)
+                }
+
+                PresetPill {
+                    Layout.fillWidth: true
+                    text: "+20ms"
+                    onClicked: backend.nudgeAudioOffset(20)
+                }
+
+                PresetPill {
+                    Layout.fillWidth: true
+                    text: "+100ms"
+                    onClicked: backend.nudgeAudioOffset(100)
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Shift original audio to align with tab & metronome")
+                    font.pixelSize: 11
+                    color: win.mutedColor
+                    wrapMode: Text.WordWrap
+                }
+
+                PresetPill {
+                    text: qsTr("Auto")
+                    active: backend.audioOffsetAuto
+                    onClicked: backend.resetAudioOffsetAuto()
+                }
             }
         }
     }
