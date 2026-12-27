@@ -215,6 +215,44 @@ SyncPoint SyncPoint::fromJson(const QJsonObject &obj) {
     return sp;
 }
 
+QJsonObject PlaybackSettings::toJson() const {
+    return {
+        {QStringLiteral("activeTrackIndex"), activeTrackIndex},
+        {QStringLiteral("speedPercent"), speedPercent},
+        {QStringLiteral("transposeSemitones"), transposeSemitones},
+        {QStringLiteral("audioSource"), audioSource},
+        {QStringLiteral("metronomeEnabled"), metronomeEnabled},
+        {QStringLiteral("countInBars"), countInBars},
+        {QStringLiteral("loopEnabled"), loopEnabled},
+        {QStringLiteral("loopStartMeasure"), loopStartMeasure},
+        {QStringLiteral("loopEndMeasure"), loopEndMeasure},
+        {QStringLiteral("gradualSpeedupEnabled"), gradualSpeedupEnabled},
+        {QStringLiteral("gradualStartPercent"), gradualStartPercent},
+        {QStringLiteral("gradualStepPercent"), gradualStepPercent},
+        {QStringLiteral("gradualTargetPercent"), gradualTargetPercent}
+    };
+}
+
+PlaybackSettings PlaybackSettings::fromJson(const QJsonObject &obj) {
+    PlaybackSettings ps;
+    ps.activeTrackIndex = obj.value(QStringLiteral("activeTrackIndex")).toInt(-1);
+    ps.speedPercent = std::clamp(obj.value(QStringLiteral("speedPercent")).toInt(100), 25, 200);
+    ps.transposeSemitones = std::clamp(obj.value(QStringLiteral("transposeSemitones")).toInt(0), -12, 12);
+    const QString src = obj.value(QStringLiteral("audioSource")).toString(QStringLiteral("midi"));
+    ps.audioSource = (src == QLatin1String("original")) ? QStringLiteral("original") : QStringLiteral("midi");
+    ps.metronomeEnabled = obj.value(QStringLiteral("metronomeEnabled")).toBool(false);
+    const int cib = obj.value(QStringLiteral("countInBars")).toInt(0);
+    ps.countInBars = (cib == 1 || cib == 2) ? cib : 0;
+    ps.loopEnabled = obj.value(QStringLiteral("loopEnabled")).toBool(false);
+    ps.loopStartMeasure = obj.value(QStringLiteral("loopStartMeasure")).toInt(-1);
+    ps.loopEndMeasure = obj.value(QStringLiteral("loopEndMeasure")).toInt(-1);
+    ps.gradualSpeedupEnabled = obj.value(QStringLiteral("gradualSpeedupEnabled")).toBool(false);
+    ps.gradualStartPercent = std::clamp(obj.value(QStringLiteral("gradualStartPercent")).toInt(50), 25, 200);
+    ps.gradualStepPercent = std::clamp(obj.value(QStringLiteral("gradualStepPercent")).toInt(5), 1, 50);
+    ps.gradualTargetPercent = std::clamp(obj.value(QStringLiteral("gradualTargetPercent")).toInt(100), ps.gradualStartPercent, 200);
+    return ps;
+}
+
 QJsonObject TabDocument::toJson() const {
     QJsonArray syncArr;
     for (const SyncPoint &sp : syncPoints)
@@ -236,6 +274,7 @@ QJsonObject TabDocument::toJson() const {
         {QStringLiteral("audioCacheKey"), audioCacheKey},
         {QStringLiteral("hasAudioOffset"), hasAudioOffset},
         {QStringLiteral("audioOffsetMs"), audioOffsetMs},
+        {QStringLiteral("playbackSettings"), playbackSettings.toJson()},
         {QStringLiteral("syncPoints"), syncArr},
         {QStringLiteral("tracks"), tracksArr}
     };
@@ -256,6 +295,8 @@ TabDocument TabDocument::fromJson(const QJsonObject &obj) {
     doc.audioCacheKey = obj.value(QStringLiteral("audioCacheKey")).toString();
     doc.hasAudioOffset = obj.value(QStringLiteral("hasAudioOffset")).toBool(false);
     doc.audioOffsetMs = obj.value(QStringLiteral("audioOffsetMs")).toInt(0);
+    if (obj.contains(QStringLiteral("playbackSettings")))
+        doc.playbackSettings = PlaybackSettings::fromJson(obj.value(QStringLiteral("playbackSettings")).toObject());
     const QJsonArray syncArr = obj.value(QStringLiteral("syncPoints")).toArray();
     doc.syncPoints.reserve(syncArr.size());
     for (const QJsonValue &v : syncArr)

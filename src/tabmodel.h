@@ -87,6 +87,26 @@ struct SyncPoint {
     static SyncPoint fromJson(const QJsonObject &obj);
 };
 
+struct PlaybackSettings {
+    int activeTrackIndex = -1;
+    int speedPercent = 100;
+    int transposeSemitones = 0;
+    QString audioSource = QStringLiteral("midi");
+    bool metronomeEnabled = false;
+    int countInBars = 0;
+    bool loopEnabled = false;
+    int loopStartMeasure = -1;
+    int loopEndMeasure = -1;
+    bool gradualSpeedupEnabled = false;
+    int gradualStartPercent = 50;
+    int gradualStepPercent = 5;
+    int gradualTargetPercent = 100;
+
+    bool operator==(const PlaybackSettings &) const = default;
+    QJsonObject toJson() const;
+    static PlaybackSettings fromJson(const QJsonObject &obj);
+};
+
 constexpr int kCurrentTabFormatVersion = 2;
 
 struct TabDocument {
@@ -103,6 +123,7 @@ struct TabDocument {
     QString audioCacheKey;
     bool hasAudioOffset = false;
     int audioOffsetMs = 0;
+    PlaybackSettings playbackSettings;
     QVector<SyncPoint> syncPoints;
     QVector<Track> tracks;
 

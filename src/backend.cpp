@@ -331,6 +331,7 @@ bool Backend::saveCurrentTab() {
     m_currentTab.isCustom = true;
     if (m_currentTab.source == QLatin1String("songsterr"))
         m_currentTab.source = QStringLiteral("local");
+    m_currentTab.playbackSettings = currentPlaybackSettings();
     QString err;
     if (!m_library.saveTab(m_currentTab, &err)) {
         setErrorMessage(err);
@@ -1323,9 +1324,31 @@ void Backend::cancelImport() {
     m_gpImporter.cancel();
 }
 
+PlaybackSettings Backend::currentPlaybackSettings() const {
+    PlaybackSettings ps;
+    ps.activeTrackIndex = m_activeTrackIndex;
+    ps.speedPercent = m_speedPercent;
+    ps.transposeSemitones = m_transposeSemitones;
+    ps.audioSource = m_audioSource;
+    ps.metronomeEnabled = m_metronomeEnabled;
+    ps.countInBars = m_countInBars;
+    ps.loopEnabled = m_loopEnabled;
+    ps.loopStartMeasure = m_loopStartMeasure;
+    ps.loopEndMeasure = m_loopEndMeasure;
+    ps.gradualSpeedupEnabled = m_gradualSpeedupEnabled;
+    ps.gradualStartPercent = m_gradualStartPercent;
+    ps.gradualStepPercent = m_gradualStepPercent;
+    ps.gradualTargetPercent = m_gradualTargetPercent;
+    return ps;
+}
+
 void Backend::openDocument(const TabDocument &doc) {
     m_currentTab = doc;
-    m_activeTrackIndex = defaultTrackIndex(m_currentTab);
+    const PlaybackSettings &ps = m_currentTab.playbackSettings;
+    if (ps.activeTrackIndex >= 0 && ps.activeTrackIndex < m_currentTab.tracks.size())
+        m_activeTrackIndex = ps.activeTrackIndex;
+    else
+        m_activeTrackIndex = defaultTrackIndex(m_currentTab);
     ++m_documentRevision;
     m_playing = false;
     m_midiPlaying = false;
@@ -1335,19 +1358,42 @@ void Backend::openDocument(const TabDocument &doc) {
     m_countInActive = false;
     m_countInBeat = 0;
     m_countInTotalBeats = 0;
+
+    m_speedPercent = qBound(25, ps.speedPercent, 200);
+    m_transposeSemitones = qBound(-12, ps.transposeSemitones, 12);
+    m_audioSource = (ps.audioSource == QLatin1String("original"))
+        ? QStringLiteral("original")
+        : QStringLiteral("midi");
+    m_metronomeEnabled = ps.metronomeEnabled;
+    m_countInBars = (ps.countInBars == 1 || ps.countInBars == 2) ? ps.countInBars : 0;
+
     m_loopEnabled = false;
     m_loopStartMeasure = -1;
     m_loopEndMeasure = -1;
-    m_transposeSemitones = 0;
+    if (m_activeTrackIndex >= 0 && m_activeTrackIndex < m_currentTab.tracks.size()) {
+        const int measureCount = static_cast<int>(m_currentTab.tracks[m_activeTrackIndex].measures.size());
+        if (measureCount > 0 && ps.loopStartMeasure >= 0 && ps.loopEndMeasure >= ps.loopStartMeasure
+            && ps.loopEndMeasure < measureCount) {
+            m_loopStartMeasure = ps.loopStartMeasure;
+            m_loopEndMeasure = ps.loopEndMeasure;
+            m_loopEnabled = ps.loopEnabled;
+        }
+    }
+
+    m_gradualSpeedupEnabled = ps.gradualSpeedupEnabled;
+    m_gradualStartPercent = qBound(25, ps.gradualStartPercent, 200);
+    m_gradualStepPercent = qBound(1, ps.gradualStepPercent, 50);
+    m_gradualTargetPercent = qBound(m_gradualStartPercent, ps.gradualTargetPercent, 200);
+
     m_editMode = false;
     m_tabEditor.resetForDocument(m_currentTab);
 
     m_midiEngine.setDocument(m_currentTab, m_activeTrackIndex);
     m_midiEngine.setSpeedPercent(m_speedPercent);
-    m_midiEngine.setTransposeSemitones(0);
+    m_midiEngine.setTransposeSemitones(m_transposeSemitones);
     m_midiEngine.setMetronomeEnabled(m_metronomeEnabled);
     m_midiEngine.setCountInBars(m_countInBars);
-    m_midiEngine.setLoopState(false, -1, -1);
+    m_midiEngine.setLoopState(m_loopEnabled, m_loopStartMeasure, m_loopEndMeasure);
     m_midiEngine.setGradualSpeedup(
         m_gradualSpeedupEnabled,
         m_gradualStartPercent,
@@ -1358,7 +1404,7 @@ void Backend::openDocument(const TabDocument &doc) {
     m_audioSyncEngine.setSpeedPercent(m_speedPercent);
     m_audioSyncEngine.setMetronomeEnabled(m_metronomeEnabled);
     m_audioSyncEngine.setCountInBars(m_countInBars);
-    m_audioSyncEngine.setLoopState(false, -1, -1);
+    m_audioSyncEngine.setLoopState(m_loopEnabled, m_loopStartMeasure, m_loopEndMeasure);
     m_audioSyncEngine.setGradualSpeedup(
         m_gradualSpeedupEnabled,
         m_gradualStartPercent,
@@ -1375,7 +1421,11 @@ void Backend::openDocument(const TabDocument &doc) {
     emit playingChanged();
     emit playheadChanged();
     emit countInStateChanged();
+    emit speedChanged();
+    emit metronomeEnabledChanged();
+    emit countInBarsChanged();
     emit loopChanged();
+    emit gradualSpeedupChanged();
     emit transposeChanged();
     emit audioSourceChanged();
     emit editModeChanged();

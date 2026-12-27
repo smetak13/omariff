@@ -366,6 +366,7 @@ private:
     void setCurrentView(const QString &view);
     void setErrorMessage(const QString &message);
     void updatePlayingState();
+    PlaybackSettings currentPlaybackSettings() const;
     void syncEnginesAfterEdit(bool metadataChanged = false);
     void syncTunerTuning();
     const Beat *currentCursorBeatPtr() const;
