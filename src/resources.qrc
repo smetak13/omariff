@@ -4,6 +4,7 @@
         <file alias="HomeView.qml">HomeView.qml</file>
         <file alias="PlayerView.qml">PlayerView.qml</file>
         <file alias="TrackMixerDrawer.qml">TrackMixerDrawer.qml</file>
+        <file alias="TrackPropertiesDialog.qml">TrackPropertiesDialog.qml</file>
         <file alias="QuickSearchOverlay.qml">QuickSearchOverlay.qml</file>
         <file alias="ShortcutsOverlay.qml">ShortcutsOverlay.qml</file>
         <file alias="NewTabDialog.qml">NewTabDialog.qml</file>

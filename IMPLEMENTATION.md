@@ -132,7 +132,7 @@ Each task below is designed to be completed by **one fresh agent session** in is
 
 ---
 
-- [ ] **Task 9: Practical Tab Editor & Undo/Redo**
+- [x] **Task 9: Practical Tab Editor & Undo/Redo**
   - **Goal**: Full keyboard-and-mouse tab editing for pitched instruments and drums, with undo/redo and atomic save.
   - **Files**: `src/tabeditor.{h,cpp}`, `src/TrackPropertiesDialog.qml`, update `src/tabcanvas.{h,cpp}`, `src/PlayerView.qml`, `src/backend.{h,cpp}`.
   - **Details**:

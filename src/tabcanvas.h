@@ -94,12 +94,14 @@ private:
     struct HitResult {
         int measureIndex = -1;
         int beatIndex = 0;
+        int stringIndex = 0;
     };
 
     const Track *activeTrack() const;
     int stringCount(const Track &track) const;
     void relayout();
     void emitPlayheadRow();
+    void emitCursorRow();
     HitResult hitTest(const QPointF &pos) const;
 
     void drawRow(QPainter *painter, const Track &track, const RowLayout &row);
@@ -129,5 +131,6 @@ private:
     QPointF m_pressPos;
     int m_pressMeasure = -1;
     int m_pressBeat = 0;
+    int m_pressString = 0;
     int m_dragHoverMeasure = -1;
 };

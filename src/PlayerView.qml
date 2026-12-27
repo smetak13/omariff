@@ -7,6 +7,9 @@ import Omariff 1.0
 Item {
     id: root
 
+    signal homeRequested()
+    signal propertiesRequested()
+
     readonly property color surfaceColor: theme.light
         ? Qt.darker(theme.background, 1.04)
         : Qt.lighter(theme.background, 1.25)
@@ -49,6 +52,46 @@ Item {
         }
     }
 
+    component EditPill: Button {
+        id: editBtn
+
+        property bool active: false
+        property string tooltipText: ""
+
+        focusPolicy: Qt.NoFocus
+        Material.roundedScale: theme.radius
+        padding: 0
+        leftPadding: 0
+        rightPadding: 0
+        topPadding: 0
+        bottomPadding: 0
+        implicitWidth: Math.max(28, editLabel.implicitWidth + 14)
+        implicitHeight: 28
+        Layout.preferredWidth: implicitWidth
+        Layout.preferredHeight: implicitHeight
+        opacity: enabled ? 1.0 : 0.45
+        ToolTip.visible: hovered && tooltipText.length > 0
+        ToolTip.text: tooltipText
+
+        background: Rectangle {
+            radius: theme.radius
+            color: editBtn.active
+                ? theme.accent
+                : (editBtn.hovered && editBtn.enabled ? root.surfaceHoverColor : theme.background)
+            border.width: editBtn.active ? 0 : 1
+            border.color: root.borderColor
+        }
+        contentItem: Label {
+            id: editLabel
+            text: editBtn.text
+            font.pixelSize: 11
+            font.bold: editBtn.active
+            color: editBtn.active ? theme.accentForeground : theme.foreground
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+        }
+    }
+
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
@@ -68,7 +111,7 @@ Item {
                 TogglePill {
                     text: qsTr("← Home")
                     tooltipText: qsTr("Back to Home (Esc)")
-                    onClicked: backend.showHome()
+                    onClicked: root.homeRequested()
                 }
 
                 ColumnLayout {
@@ -78,7 +121,9 @@ Item {
 
                     Label {
                         Layout.fillWidth: true
-                        text: backend.currentTabTitle
+                        text: backend.isDirty
+                            ? backend.currentTabTitle + " •"
+                            : backend.currentTabTitle
                         font.pixelSize: 14
                         font.bold: true
                         color: theme.foreground
@@ -154,7 +199,7 @@ Item {
 
                 Button {
                     id: saveButton
-                    text: qsTr("Save")
+                    text: backend.isDirty ? qsTr("Save *") : qsTr("Save")
                     focusPolicy: Qt.NoFocus
                     Material.roundedScale: theme.radius
                     implicitHeight: 32
@@ -162,19 +207,233 @@ Item {
                     ToolTip.text: qsTr("Save to My Tabs (Ctrl+S)")
                     onClicked: backend.saveCurrentTab()
                     background: Rectangle {
-                        implicitWidth: Math.max(60, saveLabel.implicitWidth + 22)
+                        implicitWidth: Math.max(64, saveLabel.implicitWidth + 22)
                         implicitHeight: 32
                         radius: theme.radius
-                        color: saveButton.hovered ? Qt.lighter(theme.accent, 1.08) : theme.accent
+                        color: backend.isDirty
+                            ? (saveButton.hovered ? Qt.lighter(theme.accent, 1.08) : theme.accent)
+                            : (saveButton.hovered ? root.surfaceHoverColor : theme.background)
+                        border.width: backend.isDirty ? 0 : 1
+                        border.color: root.borderColor
                     }
                     contentItem: Label {
                         id: saveLabel
                         text: saveButton.text
                         font.pixelSize: 12
-                        font.bold: true
-                        color: theme.accentForeground
+                        font.bold: backend.isDirty
+                        color: backend.isDirty ? theme.accentForeground : theme.foreground
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
+                    }
+                }
+            }
+
+            Rectangle {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                height: 1
+                color: root.borderColor
+            }
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: visible ? editToolbarCol.implicitHeight + 12 : 0
+            visible: backend.hasCurrentTab && backend.editMode
+            color: root.surfaceColor
+
+            ColumnLayout {
+                id: editToolbarCol
+                anchors.fill: parent
+                anchors.leftMargin: 16
+                anchors.rightMargin: 16
+                anchors.topMargin: 6
+                anchors.bottomMargin: 6
+                spacing: 6
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 5
+
+                    EditPill {
+                        text: qsTr("Undo")
+                        enabled: backend.canUndo
+                        tooltipText: qsTr("Undo (Ctrl+Z)")
+                        onClicked: backend.undo()
+                    }
+
+                    EditPill {
+                        text: qsTr("Redo")
+                        enabled: backend.canRedo
+                        tooltipText: qsTr("Redo (Ctrl+Shift+Z)")
+                        onClicked: backend.redo()
+                    }
+
+                    Rectangle {
+                        Layout.preferredWidth: 1
+                        Layout.preferredHeight: 20
+                        color: root.borderColor
+                    }
+
+                    Repeater {
+                        model: [
+                            { label: "W", dur: 1, tip: qsTr("Whole note (Alt+1)") },
+                            { label: "H", dur: 2, tip: qsTr("Half note (Alt+2)") },
+                            { label: "Q", dur: 4, tip: qsTr("Quarter note (Alt+3)") },
+                            { label: "8", dur: 8, tip: qsTr("8th note (Alt+4)") },
+                            { label: "16", dur: 16, tip: qsTr("16th note (Alt+5)") },
+                            { label: "32", dur: 32, tip: qsTr("32nd note (Alt+6)") }
+                        ]
+
+                        EditPill {
+                            required property var modelData
+                            text: modelData.label
+                            active: backend.currentBeatDuration === modelData.dur
+                            tooltipText: modelData.tip
+                            onClicked: backend.setBeatDuration(modelData.dur)
+                        }
+                    }
+
+                    EditPill {
+                        text: "."
+                        active: backend.currentBeatDotted
+                        tooltipText: qsTr("Dotted (.)")
+                        onClicked: backend.toggleDotted()
+                    }
+
+                    EditPill {
+                        text: "3"
+                        active: backend.currentBeatTriplet
+                        tooltipText: qsTr("Triplet (T)")
+                        onClicked: backend.toggleTriplet()
+                    }
+
+                    Rectangle {
+                        Layout.preferredWidth: 1
+                        Layout.preferredHeight: 20
+                        color: root.borderColor
+                    }
+
+                    EditPill {
+                        visible: backend.activeTrackIsDrums
+                        text: qsTr("Hit")
+                        tooltipText: qsTr("Cycle drum hit (Click / Enter / X)")
+                        onClicked: backend.toggleDrumHit()
+                    }
+
+                    EditPill {
+                        visible: !backend.activeTrackIsDrums
+                        text: "PM"
+                        active: backend.currentBeatPalmMute
+                        tooltipText: qsTr("Palm Mute (P)")
+                        onClicked: backend.togglePalmMute()
+                    }
+
+                    EditPill {
+                        visible: !backend.activeTrackIsDrums
+                        text: "H/P"
+                        active: backend.currentNoteHammerOn
+                        tooltipText: qsTr("Hammer-on / Pull-off (H)")
+                        onClicked: backend.toggleHammerOn()
+                    }
+
+                    EditPill {
+                        visible: !backend.activeTrackIsDrums
+                        text: "/"
+                        active: backend.currentNoteSlide
+                        tooltipText: qsTr("Slide (S)")
+                        onClicked: backend.toggleSlide()
+                    }
+
+                    EditPill {
+                        visible: !backend.activeTrackIsDrums
+                        text: "b"
+                        active: backend.currentNoteBend
+                        tooltipText: qsTr("Bend (B)")
+                        onClicked: backend.toggleBend()
+                    }
+
+                    EditPill {
+                        visible: !backend.activeTrackIsDrums
+                        text: "~"
+                        active: backend.currentNoteVibrato
+                        tooltipText: qsTr("Vibrato (V)")
+                        onClicked: backend.toggleVibrato()
+                    }
+
+                    EditPill {
+                        visible: !backend.activeTrackIsDrums
+                        text: "Tie"
+                        active: backend.currentNoteTie
+                        tooltipText: qsTr("Tie (L)")
+                        onClicked: backend.toggleTie()
+                    }
+
+                    EditPill {
+                        visible: !backend.activeTrackIsDrums
+                        text: "(n)"
+                        active: backend.currentNoteGhost
+                        tooltipText: qsTr("Ghost Note (G)")
+                        onClicked: backend.toggleGhost()
+                    }
+
+                    Item { Layout.fillWidth: true }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 5
+
+                    EditPill {
+                        text: qsTr("+ Bar Before")
+                        tooltipText: qsTr("Insert empty measure before current bar")
+                        onClicked: backend.insertMeasureBefore()
+                    }
+
+                    EditPill {
+                        text: qsTr("+ Bar After")
+                        tooltipText: qsTr("Insert empty measure after current bar")
+                        onClicked: backend.insertMeasureAfter()
+                    }
+
+                    EditPill {
+                        text: qsTr("Delete Bar")
+                        enabled: backend.currentMeasureCount > 1
+                        tooltipText: qsTr("Delete current measure")
+                        onClicked: backend.deleteMeasure()
+                    }
+
+                    EditPill {
+                        text: qsTr("Copy Bar")
+                        tooltipText: qsTr("Copy current measure")
+                        onClicked: backend.copyMeasure()
+                    }
+
+                    EditPill {
+                        text: qsTr("Paste Bar")
+                        enabled: backend.hasMeasureClipboard
+                        tooltipText: qsTr("Replace current measure with copied measure")
+                        onClicked: backend.pasteMeasure()
+                    }
+
+                    EditPill {
+                        text: qsTr("Properties")
+                        tooltipText: qsTr("Edit song, measure, track properties & add/remove tracks")
+                        onClicked: root.propertiesRequested()
+                    }
+
+                    Item { Layout.fillWidth: true }
+
+                    Label {
+                        text: qsTr("Bar %1 · Beat %2 · %3 %4")
+                            .arg(backend.cursorMeasure + 1)
+                            .arg(backend.cursorBeat + 1)
+                            .arg(backend.activeTrackIsDrums ? qsTr("Lane") : qsTr("Str"))
+                            .arg(backend.cursorString + 1)
+                        font.pixelSize: 11
+                        font.family: "monospace"
+                        color: root.mutedColor
                     }
                 }
             }
@@ -263,7 +522,11 @@ Item {
                 Item { Layout.fillWidth: true }
 
                 Label {
-                    text: qsTr("Click any beat to seek · Drag across measures to loop")
+                    text: backend.editMode
+                        ? (backend.activeTrackIsDrums
+                            ? qsTr("Arrows/Tab move · Click/Enter/X hit · 1–6 dur · Del rest")
+                            : qsTr("Arrows/Tab move · 0–9 fret · Alt+1–6 dur · Del rest"))
+                        : qsTr("Click any beat to seek · Drag across measures to loop")
                     font.pixelSize: 11
                     color: root.mutedColor
                 }
@@ -308,7 +571,7 @@ Item {
                     text: qsTr("Back to Home")
                     focusPolicy: Qt.NoFocus
                     Material.roundedScale: theme.radius
-                    onClicked: backend.showHome()
+                    onClicked: root.homeRequested()
                     background: Rectangle {
                         implicitWidth: 126
                         implicitHeight: 38

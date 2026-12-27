@@ -172,6 +172,11 @@ void TabCanvas::setTabBackend(QObject *obj) {
             update();
         });
         connect(m_backend, &Backend::editModeChanged, this, [this]() {
+            emitCursorRow();
+            update();
+        });
+        connect(m_backend, &Backend::editorCursorChanged, this, [this]() {
+            emitCursorRow();
             update();
         });
     }
@@ -419,7 +424,22 @@ void TabCanvas::emitPlayheadRow() {
     emit playheadRowChanged(row.y, row.y + row.height);
 }
 
+void TabCanvas::emitCursorRow() {
+    if (!m_backend || !m_backend->editMode())
+        return;
+    const int mi = m_backend->cursorMeasure();
+    if (mi < 0 || mi >= m_measures.size())
+        return;
+    const int ri = m_measures[mi].rowIndex;
+    if (ri < 0 || ri >= m_rows.size())
+        return;
+    const RowLayout &row = m_rows[ri];
+    emit playheadRowChanged(row.y, row.y + row.height);
+}
+
 TabCanvas::HitResult TabCanvas::hitTest(const QPointF &pos) const {
+    const Track *track = activeTrack();
+    const int numStrings = track ? stringCount(*track) : 6;
     for (const MeasureLayout &ml : m_measures) {
         if (pos.y() >= ml.rect.top() - 8.0 && pos.y() <= ml.rect.bottom() + 8.0
             && pos.x() >= ml.rect.left() && pos.x() <= ml.rect.right()) {
@@ -432,10 +452,15 @@ TabCanvas::HitResult TabCanvas::hitTest(const QPointF &pos) const {
                     bestBeat = bi;
                 }
             }
-            return HitResult{ml.measureIndex, bestBeat};
+            int bestString = 0;
+            if (ml.rowIndex >= 0 && ml.rowIndex < m_rows.size()) {
+                const qreal raw = (pos.y() - m_rows[ml.rowIndex].staffTop) / kStringSpacing;
+                bestString = std::clamp(qRound(raw), 0, numStrings - 1);
+            }
+            return HitResult{ml.measureIndex, bestBeat, bestString};
         }
     }
-    return HitResult{-1, 0};
+    return HitResult{-1, 0, 0};
 }
 
 void TabCanvas::mousePressEvent(QMouseEvent *event) {
@@ -453,6 +478,7 @@ void TabCanvas::mousePressEvent(QMouseEvent *event) {
     m_pressPos = event->position();
     m_pressMeasure = hit.measureIndex;
     m_pressBeat = hit.beatIndex;
+    m_pressString = hit.stringIndex;
     m_dragHoverMeasure = hit.measureIndex;
     event->accept();
 }
@@ -488,6 +514,7 @@ void TabCanvas::mouseReleaseEvent(QMouseEvent *event) {
     const int startM = m_pressMeasure;
     const int endM = m_dragHoverMeasure >= 0 ? m_dragHoverMeasure : m_pressMeasure;
     const int beat = m_pressBeat;
+    const int stringIdx = m_pressString;
 
     m_mousePressed = false;
     m_draggingLoop = false;
@@ -497,7 +524,10 @@ void TabCanvas::mouseReleaseEvent(QMouseEvent *event) {
     if (wasDragging && startM >= 0) {
         m_backend->setLoopRange(startM, endM);
     } else if (startM >= 0) {
-        m_backend->seekTo(startM, beat);
+        if (m_backend->editMode())
+            m_backend->handleEditCanvasClick(startM, beat, stringIdx);
+        else
+            m_backend->seekTo(startM, beat);
     }
     update();
     event->accept();
@@ -732,14 +762,34 @@ void TabCanvas::drawMeasure(QPainter *painter, const Track &track, const Measure
 
     const int playheadM = m_backend ? m_backend->playheadMeasure() : -1;
     const int playheadB = m_backend ? m_backend->playheadBeat() : -1;
+    const bool isEditMode = m_backend && m_backend->editMode();
+    const int cursorM = isEditMode ? m_backend->cursorMeasure() : -1;
+    const int cursorB = isEditMode ? m_backend->cursorBeat() : -1;
+    const int cursorS = isEditMode ? std::clamp(m_backend->cursorString(), 0, numStrings - 1) : -1;
 
     if (playheadM == ml.measureIndex && playheadB >= 0 && playheadB < ml.beats.size()) {
         const qreal px = ml.beats[playheadB].x;
         QColor bandColor = m_accentColor;
-        bandColor.setAlphaF(m_lightTheme ? 0.20 : 0.24);
+        bandColor.setAlphaF(isEditMode ? 0.08 : (m_lightTheme ? 0.20 : 0.24));
         painter->fillRect(QRectF(px - 11.0, row.staffTop - 6.0, 22.0, (row.staffBottom - row.staffTop) + 12.0), bandColor);
-        painter->setPen(QPen(m_accentColor, 2.0));
+        painter->setPen(QPen(m_accentColor, isEditMode ? 1.25 : 2.0));
         painter->drawLine(QPointF(px, row.staffTop - 6.0), QPointF(px, row.staffBottom + 6.0));
+    }
+
+    if (isEditMode && cursorM == ml.measureIndex && cursorB >= 0 && cursorB < ml.beats.size()) {
+        const qreal cx = ml.beats[cursorB].x;
+        const qreal cy = row.staffTop + cursorS * kStringSpacing;
+        QColor colFill = m_accentColor;
+        colFill.setAlphaF(m_lightTheme ? 0.10 : 0.12);
+        painter->fillRect(QRectF(cx - 12.0, row.staffTop - 6.0, 24.0, (row.staffBottom - row.staffTop) + 12.0), colFill);
+
+        const QRectF cellRect(cx - 12.0, cy - 9.0, 24.0, 18.0);
+        QColor cellFill = m_accentColor;
+        cellFill.setAlphaF(m_lightTheme ? 0.24 : 0.28);
+        painter->setBrush(cellFill);
+        painter->setPen(QPen(m_accentColor, 2.0));
+        painter->drawRoundedRect(cellRect, 4.0, 4.0);
+        painter->setBrush(Qt::NoBrush);
     }
 
     const bool prevMeasureEndsPm = (ml.measureIndex > 0)

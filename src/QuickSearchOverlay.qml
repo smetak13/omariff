@@ -118,6 +118,10 @@ Popup {
         queryField.forceActiveFocus()
     }
 
+    signal bandSelected(string title, string artistKey)
+    signal indexedTabRequested(string id, string filePath, string title, string artist)
+    signal localTabRequested(string id)
+
     function activateSelected() {
         if (filteredItems.length === 0)
             return
@@ -126,15 +130,14 @@ Popup {
         if (!item)
             return
         if (item.kind === "band") {
-            backend.selectBand(item.title, item.artistKey)
-            backend.showHome()
             close()
+            bandSelected(item.title, item.artistKey)
         } else if (item.kind === "indexed") {
-            backend.openIndexedTab(item.id, item.filePath, item.title, item.artist)
             close()
+            indexedTabRequested(item.id, item.filePath, item.title, item.artist)
         } else if (item.id) {
-            backend.openLocalTab(item.id)
             close()
+            localTabRequested(item.id)
         }
     }
 

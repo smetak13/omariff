@@ -40,6 +40,7 @@ Backend::Backend(QObject *parent, FilePicker *filePicker)
     , m_library(QString(), this)
     , m_tabIndex(QString(), this)
     , m_gpImporter(this)
+    , m_tabEditor(this)
     , m_midiEngine(this)
     , m_audioSyncEngine(this)
     , m_filePicker(filePicker ? filePicker : new PortalFilePicker(this)) {
@@ -100,6 +101,12 @@ Backend::Backend(QObject *parent, FilePicker *filePicker)
         m_pendingIndexedOpen.reset();
         setErrorMessage(err);
     });
+
+    connect(&m_tabEditor, &TabEditor::cursorChanged, this, [this]() {
+        emit editorCursorChanged();
+        emit editorStateChanged();
+    });
+    connect(&m_tabEditor, &TabEditor::stateChanged, this, &Backend::editorStateChanged);
 
     connect(&m_midiEngine, &MidiEngine::playingChanged, this, [this](bool playing) {
         m_midiPlaying = playing;
@@ -264,6 +271,7 @@ void Backend::toggleFavorite(const QString &id) {
             return;
         }
         m_currentTab.isFavorite = nextFavorite;
+        m_tabEditor.updateSavedFavorite(nextFavorite);
         clearError();
         emit currentTabChanged();
         return;
@@ -285,14 +293,18 @@ bool Backend::saveCurrentTab() {
     if (!m_currentTab.isValid())
         return false;
     m_currentTab.isCustom = true;
+    if (m_currentTab.source == QLatin1String("songsterr"))
+        m_currentTab.source = QStringLiteral("local");
     QString err;
     if (!m_library.saveTab(m_currentTab, &err)) {
         setErrorMessage(err);
         return false;
     }
+    m_tabEditor.markSaved(m_currentTab);
     m_library.recordHistory(m_currentTab);
     clearError();
     emit currentTabChanged();
+    emit editorStateChanged();
     return true;
 }
 
@@ -306,6 +318,7 @@ bool Backend::deleteLocalTab(const QString &id) {
         m_midiEngine.stop();
         m_audioSyncEngine.stop();
         m_currentTab = TabDocument{};
+        m_tabEditor.resetForDocument(m_currentTab);
         m_midiEngine.setDocument(m_currentTab, 0);
         m_audioSyncEngine.setDocument(m_currentTab, 0);
         emit currentTabChanged();
@@ -366,11 +379,14 @@ void Backend::setActiveTrackIndex(int index) {
         return;
     m_activeTrackIndex = index;
     ++m_documentRevision;
+    m_tabEditor.clampCursor(m_currentTab, index);
     m_midiEngine.setActiveTrackIndex(index);
     m_audioSyncEngine.setActiveTrackIndex(index);
     emit activeTrackIndexChanged();
     emit activeTrackTuningChanged();
+    emit tracksChanged();
     emit documentRevisionChanged();
+    emit editorStateChanged();
 }
 
 QVariantList Backend::currentTracks() const {
@@ -676,7 +692,405 @@ void Backend::setEditMode(bool enabled) {
     if (m_editMode == enabled)
         return;
     m_editMode = enabled;
+    if (m_editMode) {
+        m_tabEditor.setCursor(m_currentTab, m_activeTrackIndex, m_playheadMeasure, m_playheadBeat, m_tabEditor.cursorString());
+    } else {
+        m_tabEditor.clearFretBuffer();
+    }
     emit editModeChanged();
+    emit editorStateChanged();
+}
+
+const Beat *Backend::currentCursorBeatPtr() const {
+    if (m_activeTrackIndex < 0 || m_activeTrackIndex >= m_currentTab.tracks.size())
+        return nullptr;
+    const Track &t = m_currentTab.tracks[m_activeTrackIndex];
+    const int mi = m_tabEditor.cursorMeasure();
+    if (mi < 0 || mi >= t.measures.size())
+        return nullptr;
+    const Measure &m = t.measures[mi];
+    const int bi = m_tabEditor.cursorBeat();
+    if (bi < 0 || bi >= m.beats.size())
+        return nullptr;
+    return &m.beats[bi];
+}
+
+const Note *Backend::currentCursorNotePtr() const {
+    const Beat *b = currentCursorBeatPtr();
+    if (!b)
+        return nullptr;
+    const int s = m_tabEditor.cursorString();
+    for (const Note &n : b->notes) {
+        if (n.string == s)
+            return &n;
+    }
+    return nullptr;
+}
+
+int Backend::currentBeatDuration() const {
+    const Beat *b = currentCursorBeatPtr();
+    return b ? b->duration : 4;
+}
+
+bool Backend::currentBeatDotted() const {
+    const Beat *b = currentCursorBeatPtr();
+    return b && b->dotted;
+}
+
+bool Backend::currentBeatTriplet() const {
+    const Beat *b = currentCursorBeatPtr();
+    return b && b->tuplet == 3;
+}
+
+bool Backend::currentBeatPalmMute() const {
+    const Beat *b = currentCursorBeatPtr();
+    return b && b->palmMute;
+}
+
+bool Backend::currentNoteHammerOn() const {
+    const Note *n = currentCursorNotePtr();
+    return n && n->hammerOn;
+}
+
+bool Backend::currentNoteSlide() const {
+    const Note *n = currentCursorNotePtr();
+    return n && n->slide;
+}
+
+bool Backend::currentNoteBend() const {
+    const Note *n = currentCursorNotePtr();
+    return n && n->bend;
+}
+
+bool Backend::currentNoteVibrato() const {
+    const Note *n = currentCursorNotePtr();
+    return n && n->vibrato;
+}
+
+bool Backend::currentNoteTie() const {
+    const Note *n = currentCursorNotePtr();
+    return n && n->tie;
+}
+
+bool Backend::currentNoteGhost() const {
+    const Note *n = currentCursorNotePtr();
+    return n && n->ghost;
+}
+
+int Backend::currentMeasureCount() const {
+    if (m_activeTrackIndex < 0 || m_activeTrackIndex >= m_currentTab.tracks.size())
+        return 0;
+    return static_cast<int>(m_currentTab.tracks[m_activeTrackIndex].measures.size());
+}
+
+int Backend::currentMeasureTempo() const {
+    if (m_activeTrackIndex < 0 || m_activeTrackIndex >= m_currentTab.tracks.size())
+        return 120;
+    const Track &t = m_currentTab.tracks[m_activeTrackIndex];
+    if (t.measures.isEmpty())
+        return 120;
+    const int mi = qBound(0, m_tabEditor.cursorMeasure(), static_cast<int>(t.measures.size()) - 1);
+    return t.measures[mi].tempo > 0 ? t.measures[mi].tempo : 120;
+}
+
+int Backend::currentMeasureTimeSigNum() const {
+    if (m_activeTrackIndex < 0 || m_activeTrackIndex >= m_currentTab.tracks.size())
+        return 4;
+    const Track &t = m_currentTab.tracks[m_activeTrackIndex];
+    if (t.measures.isEmpty())
+        return 4;
+    const int mi = qBound(0, m_tabEditor.cursorMeasure(), static_cast<int>(t.measures.size()) - 1);
+    return t.measures[mi].timeSigNum > 0 ? t.measures[mi].timeSigNum : 4;
+}
+
+int Backend::currentMeasureTimeSigDen() const {
+    if (m_activeTrackIndex < 0 || m_activeTrackIndex >= m_currentTab.tracks.size())
+        return 4;
+    const Track &t = m_currentTab.tracks[m_activeTrackIndex];
+    if (t.measures.isEmpty())
+        return 4;
+    const int mi = qBound(0, m_tabEditor.cursorMeasure(), static_cast<int>(t.measures.size()) - 1);
+    return t.measures[mi].timeSigDen > 0 ? t.measures[mi].timeSigDen : 4;
+}
+
+QString Backend::activeTrackName() const {
+    if (m_activeTrackIndex < 0 || m_activeTrackIndex >= m_currentTab.tracks.size())
+        return {};
+    return m_currentTab.tracks[m_activeTrackIndex].name;
+}
+
+int Backend::activeTrackInstrument() const {
+    if (m_activeTrackIndex < 0 || m_activeTrackIndex >= m_currentTab.tracks.size())
+        return 30;
+    return m_currentTab.tracks[m_activeTrackIndex].instrument;
+}
+
+QVariantList Backend::activeTrackTuning() const {
+    QVariantList out;
+    if (m_activeTrackIndex < 0 || m_activeTrackIndex >= m_currentTab.tracks.size())
+        return out;
+    const QVector<int> &tuning = m_currentTab.tracks[m_activeTrackIndex].tuning;
+    out.reserve(tuning.size());
+    for (int midi : tuning)
+        out.append(midi);
+    return out;
+}
+
+void Backend::syncEnginesAfterEdit(bool metadataChanged) {
+    if (m_currentTab.tracks.isEmpty()) {
+        m_activeTrackIndex = 0;
+    } else {
+        m_activeTrackIndex = qBound(0, m_activeTrackIndex, static_cast<int>(m_currentTab.tracks.size()) - 1);
+    }
+    m_tabEditor.clampCursor(m_currentTab, m_activeTrackIndex);
+
+    if (m_activeTrackIndex >= 0 && m_activeTrackIndex < m_currentTab.tracks.size()) {
+        const Track &t = m_currentTab.tracks[m_activeTrackIndex];
+        if (t.measures.isEmpty()) {
+            m_playheadMeasure = 0;
+            m_playheadBeat = 0;
+            m_loopEnabled = false;
+            m_loopStartMeasure = -1;
+            m_loopEndMeasure = -1;
+        } else {
+            const int lastM = static_cast<int>(t.measures.size()) - 1;
+            m_playheadMeasure = qBound(0, m_playheadMeasure, lastM);
+            const int beatCount = static_cast<int>(t.measures[m_playheadMeasure].beats.size());
+            m_playheadBeat = beatCount > 0 ? qBound(0, m_playheadBeat, beatCount - 1) : 0;
+            if (m_loopStartMeasure >= 0 || m_loopEndMeasure >= 0) {
+                m_loopStartMeasure = qBound(0, m_loopStartMeasure, lastM);
+                m_loopEndMeasure = qBound(m_loopStartMeasure, m_loopEndMeasure, lastM);
+            }
+        }
+    }
+
+    ++m_documentRevision;
+    m_midiEngine.setDocument(m_currentTab, m_activeTrackIndex);
+    m_midiEngine.setSpeedPercent(m_speedPercent);
+    m_midiEngine.setTransposeSemitones(m_transposeSemitones);
+    m_midiEngine.setMetronomeEnabled(m_metronomeEnabled);
+    m_midiEngine.setCountInBars(m_countInBars);
+    m_midiEngine.setLoopState(m_loopEnabled, m_loopStartMeasure, m_loopEndMeasure);
+    m_midiEngine.setGradualSpeedup(
+        m_gradualSpeedupEnabled,
+        m_gradualStartPercent,
+        m_gradualStepPercent,
+        m_gradualTargetPercent);
+    m_midiEngine.seekTo(m_playheadMeasure, m_playheadBeat);
+
+    m_audioSyncEngine.setDocument(m_currentTab, m_activeTrackIndex);
+    m_audioSyncEngine.setSpeedPercent(m_speedPercent);
+    m_audioSyncEngine.setMetronomeEnabled(m_metronomeEnabled);
+    m_audioSyncEngine.setCountInBars(m_countInBars);
+    m_audioSyncEngine.setLoopState(m_loopEnabled, m_loopStartMeasure, m_loopEndMeasure);
+    m_audioSyncEngine.setGradualSpeedup(
+        m_gradualSpeedupEnabled,
+        m_gradualStartPercent,
+        m_gradualStepPercent,
+        m_gradualTargetPercent);
+    m_audioSyncEngine.seekTo(m_playheadMeasure, m_playheadBeat);
+
+    if (metadataChanged)
+        emit currentTabChanged();
+    emit tracksChanged();
+    emit activeTrackIndexChanged();
+    emit activeTrackTuningChanged();
+    emit documentRevisionChanged();
+    emit loopChanged();
+    emit playheadChanged();
+    emit editorCursorChanged();
+    emit editorStateChanged();
+}
+
+void Backend::undo() {
+    if (m_tabEditor.undo(m_currentTab)) {
+        m_playheadMeasure = m_tabEditor.cursorMeasure();
+        m_playheadBeat = m_tabEditor.cursorBeat();
+        syncEnginesAfterEdit(true);
+    }
+}
+
+void Backend::redo() {
+    if (m_tabEditor.redo(m_currentTab)) {
+        m_playheadMeasure = m_tabEditor.cursorMeasure();
+        m_playheadBeat = m_tabEditor.cursorBeat();
+        syncEnginesAfterEdit(true);
+    }
+}
+
+void Backend::handleEditCanvasClick(int measureIndex, int beatIndex, int stringIndex) {
+    m_tabEditor.setCursor(m_currentTab, m_activeTrackIndex, measureIndex, beatIndex, stringIndex);
+    seekTo(m_tabEditor.cursorMeasure(), m_tabEditor.cursorBeat());
+    if (activeTrackIsDrums() && m_tabEditor.toggleDrumHit(m_currentTab, m_activeTrackIndex))
+        syncEnginesAfterEdit(false);
+}
+
+void Backend::moveCursorLeft() {
+    if (m_tabEditor.moveCursorLeft(m_currentTab, m_activeTrackIndex))
+        seekTo(m_tabEditor.cursorMeasure(), m_tabEditor.cursorBeat());
+}
+
+void Backend::moveCursorRight() {
+    if (m_tabEditor.moveCursorRight(m_currentTab, m_activeTrackIndex))
+        seekTo(m_tabEditor.cursorMeasure(), m_tabEditor.cursorBeat());
+}
+
+void Backend::moveCursorUp() {
+    m_tabEditor.moveCursorUp(m_currentTab, m_activeTrackIndex);
+}
+
+void Backend::moveCursorDown() {
+    m_tabEditor.moveCursorDown(m_currentTab, m_activeTrackIndex);
+}
+
+void Backend::enterFretDigit(int digit) {
+    if (m_tabEditor.enterFretDigit(m_currentTab, m_activeTrackIndex, digit))
+        syncEnginesAfterEdit(false);
+}
+
+void Backend::clearNoteOrRest() {
+    if (m_tabEditor.clearNoteOrRest(m_currentTab, m_activeTrackIndex))
+        syncEnginesAfterEdit(false);
+}
+
+void Backend::setBeatDuration(int duration) {
+    if (m_tabEditor.setBeatDuration(m_currentTab, m_activeTrackIndex, duration))
+        syncEnginesAfterEdit(false);
+}
+
+void Backend::toggleDotted() {
+    if (m_tabEditor.toggleDotted(m_currentTab, m_activeTrackIndex))
+        syncEnginesAfterEdit(false);
+}
+
+void Backend::toggleTriplet() {
+    if (m_tabEditor.toggleTriplet(m_currentTab, m_activeTrackIndex))
+        syncEnginesAfterEdit(false);
+}
+
+void Backend::togglePalmMute() {
+    if (m_tabEditor.togglePalmMute(m_currentTab, m_activeTrackIndex))
+        syncEnginesAfterEdit(false);
+}
+
+void Backend::toggleHammerOn() {
+    if (m_tabEditor.toggleHammerOn(m_currentTab, m_activeTrackIndex))
+        syncEnginesAfterEdit(false);
+}
+
+void Backend::toggleSlide() {
+    if (m_tabEditor.toggleSlide(m_currentTab, m_activeTrackIndex))
+        syncEnginesAfterEdit(false);
+}
+
+void Backend::toggleBend() {
+    if (m_tabEditor.toggleBend(m_currentTab, m_activeTrackIndex))
+        syncEnginesAfterEdit(false);
+}
+
+void Backend::toggleVibrato() {
+    if (m_tabEditor.toggleVibrato(m_currentTab, m_activeTrackIndex))
+        syncEnginesAfterEdit(false);
+}
+
+void Backend::toggleTie() {
+    if (m_tabEditor.toggleTie(m_currentTab, m_activeTrackIndex))
+        syncEnginesAfterEdit(false);
+}
+
+void Backend::toggleGhost() {
+    if (m_tabEditor.toggleGhost(m_currentTab, m_activeTrackIndex))
+        syncEnginesAfterEdit(false);
+}
+
+void Backend::toggleDrumHit() {
+    if (m_tabEditor.toggleDrumHit(m_currentTab, m_activeTrackIndex))
+        syncEnginesAfterEdit(false);
+}
+
+void Backend::insertMeasureBefore() {
+    if (m_tabEditor.insertMeasureBefore(m_currentTab, m_activeTrackIndex, m_tabEditor.cursorMeasure())) {
+        m_playheadMeasure = m_tabEditor.cursorMeasure();
+        m_playheadBeat = m_tabEditor.cursorBeat();
+        syncEnginesAfterEdit(false);
+    }
+}
+
+void Backend::insertMeasureAfter() {
+    if (m_tabEditor.insertMeasureAfter(m_currentTab, m_activeTrackIndex, m_tabEditor.cursorMeasure())) {
+        m_playheadMeasure = m_tabEditor.cursorMeasure();
+        m_playheadBeat = m_tabEditor.cursorBeat();
+        syncEnginesAfterEdit(false);
+    }
+}
+
+void Backend::deleteMeasure() {
+    if (m_tabEditor.deleteMeasure(m_currentTab, m_activeTrackIndex, m_tabEditor.cursorMeasure())) {
+        m_playheadMeasure = m_tabEditor.cursorMeasure();
+        m_playheadBeat = m_tabEditor.cursorBeat();
+        syncEnginesAfterEdit(false);
+    }
+}
+
+void Backend::copyMeasure() {
+    m_tabEditor.copyMeasure(m_currentTab, m_activeTrackIndex, m_tabEditor.cursorMeasure());
+}
+
+void Backend::pasteMeasure() {
+    if (m_tabEditor.pasteMeasure(m_currentTab, m_activeTrackIndex, m_tabEditor.cursorMeasure()))
+        syncEnginesAfterEdit(false);
+}
+
+bool Backend::updateSongAndTrackProperties(const QString &title,
+                                           const QString &artist,
+                                           int measureTempo,
+                                           int timeSigNum,
+                                           int timeSigDen,
+                                           const QString &trackName,
+                                           int instrument,
+                                           const QVariantList &tuning,
+                                           bool isDrums) {
+    const bool ok = m_tabEditor.updateProperties(
+        m_currentTab,
+        m_activeTrackIndex,
+        m_tabEditor.cursorMeasure(),
+        title,
+        artist,
+        measureTempo,
+        timeSigNum,
+        timeSigDen,
+        trackName,
+        instrument,
+        variantListToTuning(tuning),
+        isDrums);
+    if (ok)
+        syncEnginesAfterEdit(true);
+    return true;
+}
+
+bool Backend::addTrack(const QString &name,
+                       int instrument,
+                       const QVariantList &tuning,
+                       bool isDrums) {
+    int newIdx = m_activeTrackIndex;
+    if (!m_tabEditor.addTrack(m_currentTab, name, instrument, variantListToTuning(tuning), isDrums, &newIdx))
+        return false;
+    m_activeTrackIndex = newIdx;
+    syncEnginesAfterEdit(false);
+    return true;
+}
+
+bool Backend::removeTrack(int trackIndex) {
+    int nextIdx = m_activeTrackIndex;
+    if (!m_tabEditor.removeTrack(m_currentTab, trackIndex, &nextIdx))
+        return false;
+    m_activeTrackIndex = nextIdx;
+    syncEnginesAfterEdit(false);
+    return true;
+}
+
+QString Backend::midiNoteName(int midiNote) const {
+    return ::midiNoteName(midiNote);
 }
 
 void Backend::setMixerOpen(bool open) {
@@ -700,6 +1114,7 @@ void Backend::setTrackMuted(int trackIndex, bool muted) {
     if (t.muted == muted)
         return;
     t.muted = muted;
+    m_tabEditor.updateSavedTrackMix(trackIndex, t.volume, t.muted, t.solo);
     m_midiEngine.setTrackMix(trackIndex, t.volume, t.muted, t.solo);
     emit tracksChanged();
 }
@@ -711,6 +1126,7 @@ void Backend::setTrackSolo(int trackIndex, bool solo) {
     if (t.solo == solo)
         return;
     t.solo = solo;
+    m_tabEditor.updateSavedTrackMix(trackIndex, t.volume, t.muted, t.solo);
     m_midiEngine.setTrackMix(trackIndex, t.volume, t.muted, t.solo);
     emit tracksChanged();
 }
@@ -723,6 +1139,7 @@ void Backend::setTrackVolume(int trackIndex, double volume) {
     if (qFuzzyCompare(t.volume + 1.0, clamped + 1.0))
         return;
     t.volume = clamped;
+    m_tabEditor.updateSavedTrackMix(trackIndex, t.volume, t.muted, t.solo);
     m_midiEngine.setTrackMix(trackIndex, t.volume, t.muted, t.solo);
 }
 
@@ -734,6 +1151,7 @@ void Backend::resetMixer() {
         t.volume = 1.0;
         t.muted = false;
         t.solo = false;
+        m_tabEditor.updateSavedTrackMix(i, t.volume, t.muted, t.solo);
         m_midiEngine.setTrackMix(i, t.volume, t.muted, t.solo);
     }
     emit tracksChanged();
@@ -825,6 +1243,7 @@ void Backend::openDocument(const TabDocument &doc) {
     m_loopEndMeasure = -1;
     m_transposeSemitones = 0;
     m_editMode = false;
+    m_tabEditor.resetForDocument(m_currentTab);
 
     m_midiEngine.setDocument(m_currentTab, m_activeTrackIndex);
     m_midiEngine.setSpeedPercent(m_speedPercent);
@@ -862,6 +1281,8 @@ void Backend::openDocument(const TabDocument &doc) {
     emit transposeChanged();
     emit audioSourceChanged();
     emit editModeChanged();
+    emit editorCursorChanged();
+    emit editorStateChanged();
     setCurrentView(QStringLiteral("player"));
 }
 

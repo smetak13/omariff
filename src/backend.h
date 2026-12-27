@@ -10,6 +10,7 @@
 #include "gpimporter.h"
 #include "library.h"
 #include "midiengine.h"
+#include "tabeditor.h"
 #include "tabindex.h"
 #include "tabmodel.h"
 
@@ -67,6 +68,30 @@ class Backend : public QObject {
     Q_PROPERTY(QString activeTrackTuningLabel READ activeTrackTuningLabel NOTIFY activeTrackTuningChanged)
     Q_PROPERTY(bool activeTrackIsDrums READ activeTrackIsDrums NOTIFY activeTrackIndexChanged)
     Q_PROPERTY(bool editMode READ editMode WRITE setEditMode NOTIFY editModeChanged)
+    Q_PROPERTY(bool isDirty READ isDirty NOTIFY editorStateChanged)
+    Q_PROPERTY(bool canUndo READ canUndo NOTIFY editorStateChanged)
+    Q_PROPERTY(bool canRedo READ canRedo NOTIFY editorStateChanged)
+    Q_PROPERTY(bool hasMeasureClipboard READ hasMeasureClipboard NOTIFY editorStateChanged)
+    Q_PROPERTY(int cursorMeasure READ cursorMeasure NOTIFY editorCursorChanged)
+    Q_PROPERTY(int cursorBeat READ cursorBeat NOTIFY editorCursorChanged)
+    Q_PROPERTY(int cursorString READ cursorString NOTIFY editorCursorChanged)
+    Q_PROPERTY(int currentBeatDuration READ currentBeatDuration NOTIFY editorStateChanged)
+    Q_PROPERTY(bool currentBeatDotted READ currentBeatDotted NOTIFY editorStateChanged)
+    Q_PROPERTY(bool currentBeatTriplet READ currentBeatTriplet NOTIFY editorStateChanged)
+    Q_PROPERTY(bool currentBeatPalmMute READ currentBeatPalmMute NOTIFY editorStateChanged)
+    Q_PROPERTY(bool currentNoteHammerOn READ currentNoteHammerOn NOTIFY editorStateChanged)
+    Q_PROPERTY(bool currentNoteSlide READ currentNoteSlide NOTIFY editorStateChanged)
+    Q_PROPERTY(bool currentNoteBend READ currentNoteBend NOTIFY editorStateChanged)
+    Q_PROPERTY(bool currentNoteVibrato READ currentNoteVibrato NOTIFY editorStateChanged)
+    Q_PROPERTY(bool currentNoteTie READ currentNoteTie NOTIFY editorStateChanged)
+    Q_PROPERTY(bool currentNoteGhost READ currentNoteGhost NOTIFY editorStateChanged)
+    Q_PROPERTY(int currentMeasureCount READ currentMeasureCount NOTIFY documentRevisionChanged)
+    Q_PROPERTY(int currentMeasureTempo READ currentMeasureTempo NOTIFY editorStateChanged)
+    Q_PROPERTY(int currentMeasureTimeSigNum READ currentMeasureTimeSigNum NOTIFY editorStateChanged)
+    Q_PROPERTY(int currentMeasureTimeSigDen READ currentMeasureTimeSigDen NOTIFY editorStateChanged)
+    Q_PROPERTY(QString activeTrackName READ activeTrackName NOTIFY tracksChanged)
+    Q_PROPERTY(int activeTrackInstrument READ activeTrackInstrument NOTIFY activeTrackIndexChanged)
+    Q_PROPERTY(QVariantList activeTrackTuning READ activeTrackTuning NOTIFY activeTrackTuningChanged)
     Q_PROPERTY(bool mixerOpen READ mixerOpen WRITE setMixerOpen NOTIFY mixerOpenChanged)
     Q_PROPERTY(bool tunerOpen READ tunerOpen WRITE setTunerOpen NOTIFY tunerOpenChanged)
 
@@ -128,6 +153,30 @@ public:
     QString activeTrackTuningLabel() const;
     bool activeTrackIsDrums() const;
     bool editMode() const { return m_editMode; }
+    bool isDirty() const { return m_tabEditor.isDirty(m_currentTab); }
+    bool canUndo() const { return m_tabEditor.canUndo(); }
+    bool canRedo() const { return m_tabEditor.canRedo(); }
+    bool hasMeasureClipboard() const { return m_tabEditor.hasMeasureClipboard(); }
+    int cursorMeasure() const { return m_tabEditor.cursorMeasure(); }
+    int cursorBeat() const { return m_tabEditor.cursorBeat(); }
+    int cursorString() const { return m_tabEditor.cursorString(); }
+    int currentBeatDuration() const;
+    bool currentBeatDotted() const;
+    bool currentBeatTriplet() const;
+    bool currentBeatPalmMute() const;
+    bool currentNoteHammerOn() const;
+    bool currentNoteSlide() const;
+    bool currentNoteBend() const;
+    bool currentNoteVibrato() const;
+    bool currentNoteTie() const;
+    bool currentNoteGhost() const;
+    int currentMeasureCount() const;
+    int currentMeasureTempo() const;
+    int currentMeasureTimeSigNum() const;
+    int currentMeasureTimeSigDen() const;
+    QString activeTrackName() const;
+    int activeTrackInstrument() const;
+    QVariantList activeTrackTuning() const;
     bool mixerOpen() const { return m_mixerOpen; }
     bool tunerOpen() const { return m_tunerOpen; }
 
@@ -151,6 +200,46 @@ public:
     Q_INVOKABLE void setGradualTargetPercent(int percent);
     Q_INVOKABLE void setTransposeSemitones(int semitones);
     Q_INVOKABLE void setEditMode(bool enabled);
+    Q_INVOKABLE void undo();
+    Q_INVOKABLE void redo();
+    Q_INVOKABLE void handleEditCanvasClick(int measureIndex, int beatIndex, int stringIndex);
+    Q_INVOKABLE void moveCursorLeft();
+    Q_INVOKABLE void moveCursorRight();
+    Q_INVOKABLE void moveCursorUp();
+    Q_INVOKABLE void moveCursorDown();
+    Q_INVOKABLE void enterFretDigit(int digit);
+    Q_INVOKABLE void clearNoteOrRest();
+    Q_INVOKABLE void setBeatDuration(int duration);
+    Q_INVOKABLE void toggleDotted();
+    Q_INVOKABLE void toggleTriplet();
+    Q_INVOKABLE void togglePalmMute();
+    Q_INVOKABLE void toggleHammerOn();
+    Q_INVOKABLE void toggleSlide();
+    Q_INVOKABLE void toggleBend();
+    Q_INVOKABLE void toggleVibrato();
+    Q_INVOKABLE void toggleTie();
+    Q_INVOKABLE void toggleGhost();
+    Q_INVOKABLE void toggleDrumHit();
+    Q_INVOKABLE void insertMeasureBefore();
+    Q_INVOKABLE void insertMeasureAfter();
+    Q_INVOKABLE void deleteMeasure();
+    Q_INVOKABLE void copyMeasure();
+    Q_INVOKABLE void pasteMeasure();
+    Q_INVOKABLE bool updateSongAndTrackProperties(const QString &title,
+                                                  const QString &artist,
+                                                  int measureTempo,
+                                                  int timeSigNum,
+                                                  int timeSigDen,
+                                                  const QString &trackName,
+                                                  int instrument,
+                                                  const QVariantList &tuning,
+                                                  bool isDrums);
+    Q_INVOKABLE bool addTrack(const QString &name,
+                              int instrument,
+                              const QVariantList &tuning,
+                              bool isDrums);
+    Q_INVOKABLE bool removeTrack(int trackIndex);
+    Q_INVOKABLE QString midiNoteName(int midiNote) const;
     Q_INVOKABLE void setMixerOpen(bool open);
     Q_INVOKABLE void setTunerOpen(bool open);
     Q_INVOKABLE void setTrackMuted(int trackIndex, bool muted);
@@ -219,6 +308,8 @@ signals:
     void transposeChanged();
     void activeTrackTuningChanged();
     void editModeChanged();
+    void editorCursorChanged();
+    void editorStateChanged();
     void mixerOpenChanged();
     void tunerOpenChanged();
 
@@ -232,6 +323,9 @@ private:
     void setCurrentView(const QString &view);
     void setErrorMessage(const QString &message);
     void updatePlayingState();
+    void syncEnginesAfterEdit(bool metadataChanged = false);
+    const Beat *currentCursorBeatPtr() const;
+    const Note *currentCursorNotePtr() const;
     void recomputeSearch();
     void recomputeSelectedBand();
 
@@ -239,6 +333,7 @@ private:
     Library m_library;
     TabIndex m_tabIndex;
     GpImporter m_gpImporter;
+    TabEditor m_tabEditor;
     MidiEngine m_midiEngine;
     AudioSyncEngine m_audioSyncEngine;
     FilePicker *m_filePicker = nullptr;
