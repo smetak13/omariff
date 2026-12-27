@@ -46,7 +46,7 @@ Each task below is designed to be completed by **one fresh agent session** in is
 
 ---
 
-- [ ] **Task 3: Home Screen UI, Quick Switcher (`Ctrl+K`) & Shortcuts Overlay**
+- [x] **Task 3: Home Screen UI, Quick Switcher (`Ctrl+K`) & Shortcuts Overlay**
   - **Goal**: Build the full-width Home view, navigation between Home and Player views, `Ctrl+K` quick-search overlay, New Tab dialog, and `F1`/`?` shortcuts overlay.
   - **Files**: `src/Main.qml`, `src/HomeView.qml`, `src/QuickSearchOverlay.qml`, `src/ShortcutsOverlay.qml`, `src/NewTabDialog.qml`, `src/resources.qrc`.
   - **Details**:
