@@ -21,8 +21,24 @@ constexpr int kChannels = 2;
 constexpr int kRenderBlockFrames = 256;
 constexpr int kMidiChannels = 64;
 constexpr int kDrumChannel = 9;
+constexpr int kPitchBendCenter = 8192;
+constexpr int kPitchBendMax = 16383;
+constexpr int kPitchBendRangeSemitones = 12;
 constexpr double kTwoPi = 6.28318530717958647692;
 const QString kSoundFontPath = QStringLiteral("/usr/share/soundfonts/FluidR3_GM.sf2");
+
+double bendSemitonesForNote(const Note &note) {
+    if (!note.bend)
+        return 0.0;
+    const int effectiveValue = note.bendValue > 0 ? note.bendValue : 100;
+    return static_cast<double>(effectiveValue) / 50.0;
+}
+
+int pitchBendValueForSemitones(double semitones) {
+    const double normalized = semitones / static_cast<double>(kPitchBendRangeSemitones);
+    const int offset = static_cast<int>(std::lround(normalized * static_cast<double>(kPitchBendCenter)));
+    return qBound(0, kPitchBendCenter + offset, kPitchBendMax);
+}
 
 double beatDurationQn(const Beat &beat) {
     const int dur = beat.duration > 0 ? beat.duration : 4;
@@ -55,13 +71,17 @@ struct ScheduledNote {
     int baseMidi = 60;
     int velocity = 96;
     bool isDrums = false;
+    double bendSemitones = 0.0;
 };
 
 struct ActiveVoice {
     int channel = 0;
     int midiNote = 60;
+    double startQn = 0.0;
     double endQn = 0.0;
     bool isDrums = false;
+    double bendSemitones = 0.0;
+    double bendRampQn = 0.0;
 };
 
 struct MeasureTimeline {
@@ -83,6 +103,7 @@ struct TrackBeatSpan {
 
 struct TrackRuntime {
     int channel = 0;
+    int bendChannel = -1;
     int instrument = 0;
     bool isDrums = false;
     double volume = 1.0;
@@ -637,6 +658,7 @@ void MidiWorker::rebuildTimeline() {
 
         m_tracks[ti] = TrackRuntime{
             ch,
+            -1,
             qBound(0, track.instrument, 127),
             track.isDrums,
             qBound(0.0, track.volume, 1.0),
@@ -726,7 +748,8 @@ void MidiWorker::rebuildTimeline() {
                         ti,
                         qBound(0, baseMidi, 127),
                         velocity,
-                        track.isDrums
+                        track.isDrums,
+                        track.isDrums ? 0.0 : bendSemitonesForNote(note)
                     });
                     currentNoteIndexByString.insert(note.string, noteIdx);
                 }
@@ -739,6 +762,17 @@ void MidiWorker::rebuildTimeline() {
         }
     }
 
+    for (TrackRuntime &tr : m_tracks) {
+        if (tr.isDrums)
+            continue;
+        if (nextChannel == kDrumChannel)
+            ++nextChannel;
+        if (nextChannel < kMidiChannels) {
+            tr.bendChannel = nextChannel;
+            ++nextChannel;
+        }
+    }
+
     std::stable_sort(m_notes.begin(), m_notes.end(), [](const ScheduledNote &a, const ScheduledNote &b) {
         return a.startQn < b.startQn;
     });
@@ -748,18 +782,27 @@ void MidiWorker::configureSynthChannels() {
     if (!m_synth)
         return;
 
+    auto configureMelodicChannel = [this](int channel, int instrument) {
+        fluid_synth_set_channel_type(m_synth, channel, CHANNEL_TYPE_MELODIC);
+        fluid_synth_bank_select(m_synth, channel, 0);
+        fluid_synth_program_change(m_synth, channel, instrument);
+        fluid_synth_cc(m_synth, channel, 10, 64);
+        fluid_synth_pitch_wheel_sens(m_synth, channel, kPitchBendRangeSemitones);
+        fluid_synth_pitch_bend(m_synth, channel, kPitchBendCenter);
+    };
+
     fluid_synth_system_reset(m_synth);
     for (const TrackRuntime &tr : m_tracks) {
         if (tr.isDrums) {
             fluid_synth_set_channel_type(m_synth, tr.channel, CHANNEL_TYPE_DRUM);
             fluid_synth_bank_select(m_synth, tr.channel, 128);
             fluid_synth_program_change(m_synth, tr.channel, 0);
+            fluid_synth_cc(m_synth, tr.channel, 10, 64);
         } else {
-            fluid_synth_set_channel_type(m_synth, tr.channel, CHANNEL_TYPE_MELODIC);
-            fluid_synth_bank_select(m_synth, tr.channel, 0);
-            fluid_synth_program_change(m_synth, tr.channel, tr.instrument);
+            configureMelodicChannel(tr.channel, tr.instrument);
+            if (tr.bendChannel >= 0)
+                configureMelodicChannel(tr.bendChannel, tr.instrument);
         }
-        fluid_synth_cc(m_synth, tr.channel, 10, 64);
     }
     applyTrackMixToSynth();
 }
@@ -780,6 +823,8 @@ void MidiWorker::applyTrackMixToSynth() {
         const bool audible = anySolo ? tr.solo : !tr.muted;
         const int ccVol = audible ? qBound(0, static_cast<int>(std::lround(tr.volume * 127.0)), 127) : 0;
         fluid_synth_cc(m_synth, tr.channel, 7, ccVol);
+        if (tr.bendChannel >= 0)
+            fluid_synth_cc(m_synth, tr.bendChannel, 7, ccVol);
     }
 }
 
@@ -796,8 +841,14 @@ void MidiWorker::allNotesOff(bool pitchedOnly) {
             }
         }
         for (const TrackRuntime &tr : m_tracks) {
-            if (!tr.isDrums)
+            if (!tr.isDrums) {
                 fluid_synth_all_notes_off(m_synth, tr.channel);
+                fluid_synth_pitch_bend(m_synth, tr.channel, kPitchBendCenter);
+                if (tr.bendChannel >= 0) {
+                    fluid_synth_all_notes_off(m_synth, tr.bendChannel);
+                    fluid_synth_pitch_bend(m_synth, tr.bendChannel, kPitchBendCenter);
+                }
+            }
         }
         return;
     }
@@ -806,6 +857,13 @@ void MidiWorker::allNotesOff(bool pitchedOnly) {
         fluid_synth_noteoff(m_synth, v.channel, v.midiNote);
     m_activeVoices.clear();
     fluid_synth_all_notes_off(m_synth, -1);
+    for (const TrackRuntime &tr : m_tracks) {
+        if (!tr.isDrums) {
+            fluid_synth_pitch_bend(m_synth, tr.channel, kPitchBendCenter);
+            if (tr.bendChannel >= 0)
+                fluid_synth_pitch_bend(m_synth, tr.bendChannel, kPitchBendCenter);
+        }
+    }
 }
 
 void MidiWorker::resetPlaybackCursorsForPosition(double qn) {
@@ -1018,8 +1076,31 @@ qint64 MidiWorker::renderFrames(float *interleavedOut, qint64 maxFrames) {
                 ? sn.baseMidi
                 : qBound(0, sn.baseMidi + m_transposeSemitones, 127);
 
-            fluid_synth_noteon(m_synth, tr.channel, midiNote, sn.velocity);
-            m_activeVoices.append(ActiveVoice{tr.channel, midiNote, sn.endQn, sn.isDrums});
+            const bool isBend = !sn.isDrums && sn.bendSemitones > 0.0;
+            const int ch = (isBend && tr.bendChannel >= 0) ? tr.bendChannel : tr.channel;
+            if (isBend) {
+                fluid_synth_pitch_bend(m_synth, ch, kPitchBendCenter);
+            } else if (!sn.isDrums && tr.bendChannel < 0) {
+                const bool otherBendActive = std::any_of(
+                    m_activeVoices.begin(),
+                    m_activeVoices.end(),
+                    [ch](const ActiveVoice &v) { return v.channel == ch && v.bendSemitones > 0.0; });
+                if (!otherBendActive)
+                    fluid_synth_pitch_bend(m_synth, ch, kPitchBendCenter);
+            }
+
+            fluid_synth_noteon(m_synth, ch, midiNote, sn.velocity);
+            const double rampQn = isBend ? qBound(0.02, (sn.endQn - sn.startQn) * 0.35, 0.35) : 0.0;
+            m_activeVoices.append(ActiveVoice{ch, midiNote, sn.startQn, sn.endQn, sn.isDrums, sn.bendSemitones, rampQn});
+        }
+
+        const double evalQn = m_positionQn + blockQn * 0.5;
+        for (const ActiveVoice &v : m_activeVoices) {
+            if (v.bendSemitones <= 0.0)
+                continue;
+            const double elapsed = qMax(0.0, evalQn - v.startQn);
+            const double progress = v.bendRampQn > 0.0 ? qBound(0.0, elapsed / v.bendRampQn, 1.0) : 1.0;
+            fluid_synth_pitch_bend(m_synth, v.channel, pitchBendValueForSemitones(v.bendSemitones * progress));
         }
 
         while (m_nextMetronomeQn < targetQn && m_nextMetronomeQn < boundaryQn) {
