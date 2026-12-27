@@ -371,7 +371,7 @@ Item {
                                     anchors.left: parent.left
                                     anchors.right: parent.right
                                     visible: searchField.text.length === 0
-                                    text: qsTr("Search local tabs by band or song (e.g. \"bodom\")...")
+                                    text: qsTr("Search local tabs by band or song")
                                     color: root.mutedColor
                                     font.pixelSize: 14
                                     elide: Text.ElideRight
