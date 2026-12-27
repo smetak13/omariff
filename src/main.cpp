@@ -1,7 +1,9 @@
 // omariff — one line on what it does.
 
+#include <QFile>
 #include <QGuiApplication>
 #include <QIcon>
+#include <QJsonDocument>
 #include <QKeySequence>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -11,6 +13,7 @@
 #include <QUrl>
 
 #include "backend.h"
+#include "tabcanvas.h"
 #include "theme.h"
 #include "translator.h"
 
@@ -26,6 +29,7 @@ int main(int argc, char *argv[]) {
     app.setWindowIcon(QIcon::fromTheme("omariff", QIcon(":/omariff.svg")));
 
     QQuickStyle::setStyle("Material");
+    qmlRegisterType<TabCanvas>("Omariff", 1, 0, "TabCanvas");
 
     // Installed before anything is translated, and every qsTr() binding is
     // re-evaluated when the Omarchy language changes.
@@ -43,6 +47,20 @@ int main(int argc, char *argv[]) {
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
         return 1;
+
+    if (const QStringList args = app.arguments(); args.size() > 1) {
+        const QString arg = args.at(1);
+        if (arg.endsWith(QStringLiteral(".json"), Qt::CaseInsensitive)) {
+            QFile f(arg);
+            if (f.open(QIODevice::ReadOnly)) {
+                const TabDocument doc = TabDocument::fromJson(QJsonDocument::fromJson(f.readAll()).object());
+                if (doc.isValid())
+                    backend.openDocument(doc);
+            }
+        } else if (QFile::exists(arg)) {
+            backend.importGuitarProFile(arg);
+        }
+    }
 
     // `omarchy agent look app` runs the app offscreen with these set, to see
     // the window without a display: size it to OMARCHY_LOOK_SIZE when given,

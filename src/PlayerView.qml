@@ -1,0 +1,721 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Controls.Material
+import QtQuick.Layouts
+import Omariff 1.0
+
+Item {
+    id: root
+
+    readonly property color surfaceColor: theme.light
+        ? Qt.darker(theme.background, 1.04)
+        : Qt.lighter(theme.background, 1.25)
+    readonly property color surfaceHoverColor: theme.light
+        ? Qt.darker(theme.background, 1.08)
+        : Qt.lighter(theme.background, 1.45)
+    readonly property color borderColor: Qt.alpha(theme.foreground, theme.light ? 0.12 : 0.14)
+    readonly property color mutedColor: Qt.alpha(theme.foreground, 0.62)
+
+    component TogglePill: Button {
+        id: toggleBtn
+
+        property bool active: false
+        property string tooltipText: ""
+
+        focusPolicy: Qt.NoFocus
+        Material.roundedScale: theme.radius
+        implicitHeight: 32
+        ToolTip.visible: hovered && tooltipText.length > 0
+        ToolTip.text: tooltipText
+
+        background: Rectangle {
+            implicitWidth: Math.max(36, toggleLabel.implicitWidth + 20)
+            implicitHeight: 32
+            radius: theme.radius
+            color: toggleBtn.active
+                ? theme.accent
+                : (toggleBtn.hovered ? root.surfaceHoverColor : root.surfaceColor)
+            border.width: toggleBtn.active ? 0 : 1
+            border.color: root.borderColor
+        }
+        contentItem: Label {
+            id: toggleLabel
+            text: toggleBtn.text
+            font.pixelSize: 12
+            font.bold: toggleBtn.active
+            color: toggleBtn.active ? theme.accentForeground : theme.foreground
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+        }
+    }
+
+    ColumnLayout {
+        anchors.fill: parent
+        spacing: 0
+
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 54
+            color: root.surfaceColor
+            visible: backend.hasCurrentTab
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 16
+                anchors.rightMargin: 16
+                spacing: 8
+
+                TogglePill {
+                    text: qsTr("← Home")
+                    tooltipText: qsTr("Back to Home (Esc)")
+                    onClicked: backend.showHome()
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 120
+                    spacing: 1
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: backend.currentTabTitle
+                        font.pixelSize: 14
+                        font.bold: true
+                        color: theme.foreground
+                        elide: Text.ElideRight
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: backend.currentTabArtist.length > 0
+                            ? backend.currentTabArtist
+                            : qsTr("Unknown Artist")
+                        font.pixelSize: 11
+                        color: root.mutedColor
+                        elide: Text.ElideRight
+                    }
+                }
+
+                ComboBox {
+                    id: trackSelector
+                    Layout.preferredWidth: 190
+                    Layout.maximumWidth: 240
+                    implicitHeight: 34
+                    focusPolicy: Qt.NoFocus
+                    Material.roundedScale: theme.radius
+                    model: backend.currentTracks
+                    textRole: "name"
+                    currentIndex: backend.activeTrackIndex
+                    onActivated: index => backend.setActiveTrackIndex(index)
+                    background: Rectangle {
+                        radius: theme.radius
+                        color: trackSelector.hovered ? root.surfaceHoverColor : theme.background
+                        border.width: 1
+                        border.color: root.borderColor
+                    }
+                    contentItem: Label {
+                        leftPadding: 10
+                        rightPadding: trackSelector.indicator.width + 8
+                        text: trackSelector.displayText
+                        font.pixelSize: 12
+                        color: theme.foreground
+                        verticalAlignment: Text.AlignVCenter
+                        elide: Text.ElideRight
+                    }
+                }
+
+                TogglePill {
+                    text: qsTr("Mixer")
+                    active: backend.mixerOpen
+                    tooltipText: qsTr("Track Mixer")
+                    onClicked: backend.setMixerOpen(!backend.mixerOpen)
+                }
+
+                TogglePill {
+                    text: backend.currentTabIsFavorite ? "★" : "☆"
+                    active: backend.currentTabIsFavorite
+                    tooltipText: backend.currentTabIsFavorite ? qsTr("Remove from Favorites") : qsTr("Add to Favorites")
+                    onClicked: backend.toggleFavorite()
+                }
+
+                TogglePill {
+                    text: qsTr("Edit")
+                    active: backend.editMode
+                    tooltipText: qsTr("Toggle Edit Mode (E)")
+                    onClicked: backend.setEditMode(!backend.editMode)
+                }
+
+                TogglePill {
+                    text: qsTr("Tuner")
+                    active: backend.tunerOpen
+                    tooltipText: qsTr("Toggle Microphone Tuner (T)")
+                    onClicked: backend.setTunerOpen(!backend.tunerOpen)
+                }
+
+                Button {
+                    id: saveButton
+                    text: qsTr("Save")
+                    focusPolicy: Qt.NoFocus
+                    Material.roundedScale: theme.radius
+                    implicitHeight: 32
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Save to My Tabs (Ctrl+S)")
+                    onClicked: backend.saveCurrentTab()
+                    background: Rectangle {
+                        implicitWidth: Math.max(60, saveLabel.implicitWidth + 22)
+                        implicitHeight: 32
+                        radius: theme.radius
+                        color: saveButton.hovered ? Qt.lighter(theme.accent, 1.08) : theme.accent
+                    }
+                    contentItem: Label {
+                        id: saveLabel
+                        text: saveButton.text
+                        font.pixelSize: 12
+                        font.bold: true
+                        color: theme.accentForeground
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                }
+            }
+
+            Rectangle {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                height: 1
+                color: root.borderColor
+            }
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: visible ? 32 : 0
+            visible: backend.hasCurrentTab && (backend.loopStartMeasure >= 0 || backend.editMode)
+            color: Qt.alpha(theme.accent, theme.light ? 0.08 : 0.12)
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 20
+                anchors.rightMargin: 16
+                spacing: 12
+
+                Label {
+                    visible: backend.editMode
+                    text: qsTr("Edit Mode active")
+                    font.pixelSize: 12
+                    font.bold: true
+                    color: theme.accent
+                }
+
+                Label {
+                    visible: backend.loopStartMeasure >= 0
+                    text: backend.loopEnabled
+                        ? qsTr("Looping bars %1–%2").arg(backend.loopStartMeasure + 1).arg(backend.loopEndMeasure + 1)
+                        : qsTr("Loop range: bars %1–%2 (paused)").arg(backend.loopStartMeasure + 1).arg(backend.loopEndMeasure + 1)
+                    font.pixelSize: 12
+                    color: theme.foreground
+                }
+
+                ToolButton {
+                    visible: backend.loopStartMeasure >= 0
+                    implicitHeight: 24
+                    focusPolicy: Qt.NoFocus
+                    onClicked: backend.clearLoopRange()
+                    contentItem: Label {
+                        text: qsTr("Clear loop")
+                        font.pixelSize: 11
+                        color: theme.accent
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                }
+
+                Item { Layout.fillWidth: true }
+
+                Label {
+                    text: qsTr("Click any beat to seek · Drag across measures to loop")
+                    font.pixelSize: 11
+                    color: root.mutedColor
+                }
+            }
+
+            Rectangle {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                height: 1
+                color: root.borderColor
+            }
+        }
+
+        Item {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+
+            ColumnLayout {
+                anchors.centerIn: parent
+                visible: !backend.hasCurrentTab
+                spacing: 14
+
+                Label {
+                    Layout.alignment: Qt.AlignHCenter
+                    text: qsTr("No tab open")
+                    font.pixelSize: 22
+                    font.bold: true
+                    color: theme.foreground
+                }
+
+                Label {
+                    Layout.alignment: Qt.AlignHCenter
+                    text: qsTr("Choose a tab from Home or press Ctrl+K to jump into any song.")
+                    font.pixelSize: 13
+                    color: root.mutedColor
+                }
+
+                Button {
+                    id: emptyBackBtn
+                    Layout.alignment: Qt.AlignHCenter
+                    text: qsTr("Back to Home")
+                    focusPolicy: Qt.NoFocus
+                    Material.roundedScale: theme.radius
+                    onClicked: backend.showHome()
+                    background: Rectangle {
+                        implicitWidth: 126
+                        implicitHeight: 38
+                        radius: theme.radius
+                        color: emptyBackBtn.hovered ? Qt.lighter(theme.accent, 1.08) : theme.accent
+                    }
+                    contentItem: Label {
+                        text: emptyBackBtn.text
+                        font.pixelSize: 13
+                        font.bold: true
+                        color: theme.accentForeground
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                }
+            }
+
+            Flickable {
+                id: tabFlick
+                anchors.fill: parent
+                visible: backend.hasCurrentTab
+                clip: true
+                contentWidth: width
+                contentHeight: Math.max(height, tabCanvas.contentHeight)
+                boundsBehavior: Flickable.StopAtBounds
+
+                NumberAnimation {
+                    id: autoScrollAnim
+                    target: tabFlick
+                    property: "contentY"
+                    duration: 220
+                    easing.type: Easing.OutCubic
+                }
+
+                ScrollBar.vertical: ScrollBar {
+                    policy: ScrollBar.AsNeeded
+                }
+
+                TabCanvas {
+                    id: tabCanvas
+                    width: tabFlick.width
+                    height: Math.max(tabFlick.height, contentHeight)
+                    tabBackend: backend
+                    backgroundColor: theme.background
+                    foregroundColor: theme.foreground
+                    accentColor: theme.accent
+                    accentForegroundColor: theme.accentForeground
+                    mutedColor: root.mutedColor
+                    borderColor: root.borderColor
+                    lightTheme: theme.light
+                    viewportY: tabFlick.contentY
+                    viewportHeight: tabFlick.height
+
+                    onPlayheadRowChanged: (rowTop, rowBottom) => {
+                        const margin = 36
+                        if (rowTop < tabFlick.contentY + margin || rowBottom > tabFlick.contentY + tabFlick.height - margin) {
+                            const maxY = Math.max(0, tabFlick.contentHeight - tabFlick.height)
+                            const targetY = Math.max(0, Math.min(maxY, rowTop - margin))
+                            autoScrollAnim.stop()
+                            autoScrollAnim.to = targetY
+                            autoScrollAnim.start()
+                        }
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 88
+            color: root.surfaceColor
+            visible: backend.hasCurrentTab
+
+            Rectangle {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                height: 1
+                color: root.borderColor
+            }
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 16
+                anchors.rightMargin: 16
+                anchors.topMargin: 8
+                anchors.bottomMargin: 8
+                spacing: 6
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    Button {
+                        id: playPauseBtn
+                        text: backend.playing ? qsTr("⏸ Pause") : qsTr("▶ Play")
+                        focusPolicy: Qt.NoFocus
+                        Material.roundedScale: theme.radius
+                        implicitHeight: 34
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Play / Pause (Space)")
+                        onClicked: backend.togglePlay()
+                        background: Rectangle {
+                            implicitWidth: 92
+                            implicitHeight: 34
+                            radius: theme.radius
+                            color: playPauseBtn.hovered ? Qt.lighter(theme.accent, 1.08) : theme.accent
+                        }
+                        contentItem: Label {
+                            text: playPauseBtn.text
+                            font.pixelSize: 13
+                            font.bold: true
+                            color: theme.accentForeground
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                    }
+
+                    TogglePill {
+                        text: qsTr("■ Stop")
+                        tooltipText: qsTr("Stop and return to start")
+                        onClicked: backend.stopPlayback()
+                    }
+
+                    Rectangle {
+                        implicitHeight: 32
+                        implicitWidth: sourceRow.implicitWidth + 4
+                        radius: theme.radius
+                        color: theme.background
+                        border.width: 1
+                        border.color: root.borderColor
+
+                        RowLayout {
+                            id: sourceRow
+                            anchors.centerIn: parent
+                            spacing: 2
+
+                            Button {
+                                id: origSourceBtn
+                                text: qsTr("Original")
+                                enabled: !backend.originalAudioLocked
+                                focusPolicy: Qt.NoFocus
+                                implicitHeight: 28
+                                ToolTip.visible: hovered && backend.originalAudioLocked
+                                ToolTip.text: qsTr("Original audio requires 0 semitone transpose")
+                                onClicked: backend.setAudioSource("original")
+                                background: Rectangle {
+                                    implicitWidth: 68
+                                    implicitHeight: 28
+                                    radius: Math.max(0, theme.radius - 2)
+                                    color: backend.audioSource === "original"
+                                        ? theme.accent
+                                        : (origSourceBtn.hovered ? root.surfaceHoverColor : "transparent")
+                                }
+                                contentItem: Label {
+                                    text: origSourceBtn.text
+                                    font.pixelSize: 12
+                                    font.bold: backend.audioSource === "original"
+                                    color: !origSourceBtn.enabled
+                                        ? Qt.alpha(theme.foreground, 0.35)
+                                        : (backend.audioSource === "original" ? theme.accentForeground : theme.foreground)
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+                            }
+
+                            Button {
+                                id: midiSourceBtn
+                                text: qsTr("MIDI")
+                                focusPolicy: Qt.NoFocus
+                                implicitHeight: 28
+                                onClicked: backend.setAudioSource("midi")
+                                background: Rectangle {
+                                    implicitWidth: 56
+                                    implicitHeight: 28
+                                    radius: Math.max(0, theme.radius - 2)
+                                    color: backend.audioSource === "midi"
+                                        ? theme.accent
+                                        : (midiSourceBtn.hovered ? root.surfaceHoverColor : "transparent")
+                                }
+                                contentItem: Label {
+                                    text: midiSourceBtn.text
+                                    font.pixelSize: 12
+                                    font.bold: backend.audioSource === "midi"
+                                    color: backend.audioSource === "midi" ? theme.accentForeground : theme.foreground
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+                            }
+                        }
+                    }
+
+                    TogglePill {
+                        text: qsTr("Metronome")
+                        active: backend.metronomeEnabled
+                        tooltipText: qsTr("Toggle Metronome (M)")
+                        onClicked: backend.setMetronomeEnabled(!backend.metronomeEnabled)
+                    }
+
+                    ComboBox {
+                        id: countInBox
+                        Layout.preferredWidth: 148
+                        implicitHeight: 32
+                        leftPadding: 10
+                        rightPadding: 28
+                        focusPolicy: Qt.NoFocus
+                        Material.roundedScale: theme.radius
+                        model: [qsTr("Count-in: Off"), qsTr("Count-in: 1 bar"), qsTr("Count-in: 2 bars")]
+                        currentIndex: backend.countInBars
+                        onActivated: index => backend.setCountInBars(index)
+                        background: Rectangle {
+                            radius: theme.radius
+                            color: countInBox.hovered ? root.surfaceHoverColor : theme.background
+                            border.width: 1
+                            border.color: root.borderColor
+                        }
+                        contentItem: Label {
+                            text: countInBox.displayText
+                            font.pixelSize: 12
+                            color: theme.foreground
+                            verticalAlignment: Text.AlignVCenter
+                            elide: Text.ElideRight
+                        }
+                    }
+
+                    TogglePill {
+                        text: qsTr("Loop")
+                        active: backend.loopEnabled
+                        tooltipText: qsTr("Toggle Loop (L)")
+                        onClicked: backend.setLoopEnabled(!backend.loopEnabled)
+                    }
+
+                    Item { Layout.fillWidth: true }
+
+                    Label {
+                        text: qsTr("Bar %1 · Beat %2").arg(backend.playheadMeasure + 1).arg(backend.playheadBeat + 1)
+                        font.pixelSize: 12
+                        font.family: "monospace"
+                        color: root.mutedColor
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    Label {
+                        text: qsTr("Speed %1%").arg(backend.speedPercent)
+                        font.pixelSize: 12
+                        font.bold: true
+                        font.family: "monospace"
+                        color: theme.foreground
+                        Layout.preferredWidth: 84
+                    }
+
+                    Slider {
+                        id: speedSlider
+                        Layout.preferredWidth: 140
+                        Layout.maximumWidth: 180
+                        from: 25
+                        to: 200
+                        stepSize: 5
+                        value: backend.speedPercent
+                        focusPolicy: Qt.NoFocus
+                        onMoved: backend.setSpeedPercent(Math.round(value))
+                    }
+
+                    TogglePill {
+                        text: "50%"
+                        active: backend.speedPercent === 50
+                        implicitHeight: 28
+                        onClicked: backend.setSpeedPercent(50)
+                    }
+
+                    TogglePill {
+                        text: "75%"
+                        active: backend.speedPercent === 75
+                        implicitHeight: 28
+                        onClicked: backend.setSpeedPercent(75)
+                    }
+
+                    TogglePill {
+                        text: "100%"
+                        active: backend.speedPercent === 100
+                        implicitHeight: 28
+                        onClicked: backend.setSpeedPercent(100)
+                    }
+
+                    TogglePill {
+                        id: gradualBtn
+                        text: backend.gradualSpeedupEnabled
+                            ? qsTr("Speedup %1→%2% (+%3%)").arg(backend.gradualStartPercent).arg(backend.gradualTargetPercent).arg(backend.gradualStepPercent)
+                            : qsTr("Gradual Speedup")
+                        active: backend.gradualSpeedupEnabled
+                        implicitHeight: 28
+                        tooltipText: qsTr("Configure automatic loop speedup")
+                        onClicked: gradualPopover.open()
+                    }
+
+                    Item { Layout.fillWidth: true }
+
+                    Label {
+                        text: qsTr("Transpose")
+                        font.pixelSize: 12
+                        color: root.mutedColor
+                    }
+
+                    TogglePill {
+                        text: "−"
+                        implicitHeight: 28
+                        enabled: backend.transposeSemitones > -12
+                        onClicked: backend.setTransposeSemitones(backend.transposeSemitones - 1)
+                    }
+
+                    Label {
+                        text: backend.transposeSemitones > 0
+                            ? "+" + backend.transposeSemitones
+                            : String(backend.transposeSemitones)
+                        font.pixelSize: 12
+                        font.bold: true
+                        font.family: "monospace"
+                        color: backend.transposeSemitones !== 0 ? theme.accent : theme.foreground
+                        horizontalAlignment: Text.AlignHCenter
+                        Layout.preferredWidth: 28
+                    }
+
+                    TogglePill {
+                        text: "+"
+                        implicitHeight: 28
+                        enabled: backend.transposeSemitones < 12
+                        onClicked: backend.setTransposeSemitones(backend.transposeSemitones + 1)
+                    }
+
+                    Label {
+                        visible: backend.activeTrackTuningLabel.length > 0
+                        text: backend.activeTrackTuningLabel
+                        font.pixelSize: 12
+                        color: root.mutedColor
+                        elide: Text.ElideRight
+                        Layout.maximumWidth: 220
+                    }
+                }
+            }
+        }
+    }
+
+    Popup {
+        id: gradualPopover
+        parent: gradualBtn
+        x: 0
+        y: -implicitHeight - 8
+        width: 280
+        padding: 14
+        modal: false
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+
+        background: Rectangle {
+            radius: theme.radius
+            color: theme.background
+            border.width: 1
+            border.color: root.borderColor
+        }
+
+        ColumnLayout {
+            width: parent.width
+            spacing: 10
+
+            RowLayout {
+                Layout.fillWidth: true
+
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Gradual Speedup")
+                    font.pixelSize: 13
+                    font.bold: true
+                    color: theme.foreground
+                }
+
+                Switch {
+                    checked: backend.gradualSpeedupEnabled
+                    focusPolicy: Qt.NoFocus
+                    onToggled: backend.setGradualSpeedupEnabled(checked)
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Start %")
+                    font.pixelSize: 12
+                    color: root.mutedColor
+                }
+                SpinBox {
+                    from: 25
+                    to: 200
+                    stepSize: 5
+                    value: backend.gradualStartPercent
+                    onValueModified: backend.setGradualStartPercent(value)
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("+Step % per loop")
+                    font.pixelSize: 12
+                    color: root.mutedColor
+                }
+                SpinBox {
+                    from: 1
+                    to: 50
+                    stepSize: 1
+                    value: backend.gradualStepPercent
+                    onValueModified: backend.setGradualStepPercent(value)
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Target %")
+                    font.pixelSize: 12
+                    color: root.mutedColor
+                }
+                SpinBox {
+                    from: 25
+                    to: 200
+                    stepSize: 5
+                    value: backend.gradualTargetPercent
+                    onValueModified: backend.setGradualTargetPercent(value)
+                }
+            }
+        }
+    }
+}

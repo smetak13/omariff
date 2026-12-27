@@ -85,7 +85,7 @@ Each task below is designed to be completed by **one fresh agent session** in is
 
 ---
 
-- [ ] **Task 6: Custom Tab Canvas (`TabCanvas`) & Player View Chrome**
+- [x] **Task 6: Custom Tab Canvas (`TabCanvas`) & Player View Chrome**
   - **Goal**: Render crisp, Songsterr-style multi-measure tablature and build the Player toolbar/controls.
   - **Files**: `src/tabcanvas.{h,cpp}`, `src/PlayerView.qml`, `src/resources.qrc`, register `TabCanvas` in `src/main.cpp`.
   - **Details**:

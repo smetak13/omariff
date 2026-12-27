@@ -82,8 +82,56 @@ ApplicationWindow {
         }
     }
     Shortcut {
+        sequence: "Ctrl+S"
+        enabled: backend.hasCurrentTab
+        onActivated: backend.saveCurrentTab()
+    }
+    Shortcut {
+        sequence: "Space"
+        enabled: !win.textInputFocused && !quickSearchOverlay.opened && !newTabDialog.opened && !shortcutsOverlay.opened
+            && backend.currentView === "player" && backend.hasCurrentTab
+        onActivated: backend.togglePlay()
+    }
+    Shortcut {
+        sequence: "Home"
+        enabled: !win.textInputFocused && !quickSearchOverlay.opened && !newTabDialog.opened && !shortcutsOverlay.opened
+            && backend.currentView === "player" && backend.hasCurrentTab
+        onActivated: backend.jumpToStart()
+    }
+    Shortcut {
+        sequence: "0"
+        enabled: !win.textInputFocused && !quickSearchOverlay.opened && !newTabDialog.opened && !shortcutsOverlay.opened
+            && backend.currentView === "player" && backend.hasCurrentTab && !backend.editMode
+        onActivated: backend.jumpToStart()
+    }
+    Shortcut {
+        sequence: "M"
+        enabled: !win.textInputFocused && !quickSearchOverlay.opened && !newTabDialog.opened && !shortcutsOverlay.opened
+            && backend.currentView === "player" && backend.hasCurrentTab
+        onActivated: backend.setMetronomeEnabled(!backend.metronomeEnabled)
+    }
+    Shortcut {
+        sequence: "L"
+        enabled: !win.textInputFocused && !quickSearchOverlay.opened && !newTabDialog.opened && !shortcutsOverlay.opened
+            && backend.currentView === "player" && backend.hasCurrentTab
+        onActivated: backend.setLoopEnabled(!backend.loopEnabled)
+    }
+    Shortcut {
+        sequence: "E"
+        enabled: !win.textInputFocused && !quickSearchOverlay.opened && !newTabDialog.opened && !shortcutsOverlay.opened
+            && backend.currentView === "player" && backend.hasCurrentTab
+        onActivated: backend.setEditMode(!backend.editMode)
+    }
+    Shortcut {
+        sequence: "T"
+        enabled: !win.textInputFocused && !quickSearchOverlay.opened && !newTabDialog.opened && !shortcutsOverlay.opened
+            && backend.currentView === "player" && backend.hasCurrentTab && !backend.editMode
+        onActivated: backend.setTunerOpen(!backend.tunerOpen)
+    }
+    Shortcut {
         sequence: "Escape"
-        enabled: shortcutsOverlay.opened || quickSearchOverlay.opened || newTabDialog.opened || backend.currentView !== "home"
+        enabled: shortcutsOverlay.opened || quickSearchOverlay.opened || newTabDialog.opened
+            || backend.tunerOpen || backend.mixerOpen || backend.editMode || backend.currentView !== "home"
         onActivated: {
             if (shortcutsOverlay.opened)
                 shortcutsOverlay.close()
@@ -91,6 +139,12 @@ ApplicationWindow {
                 quickSearchOverlay.close()
             else if (newTabDialog.opened)
                 newTabDialog.close()
+            else if (backend.tunerOpen)
+                backend.setTunerOpen(false)
+            else if (backend.mixerOpen)
+                backend.setMixerOpen(false)
+            else if (backend.editMode)
+                backend.setEditMode(false)
             else if (backend.currentView !== "home")
                 backend.showHome()
         }
@@ -357,85 +411,9 @@ ApplicationWindow {
                     onImportRequested: backend.importGuitarPro()
                 }
 
-                Item {
+                PlayerView {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-
-                    ColumnLayout {
-                        anchors.centerIn: parent
-                        spacing: 14
-
-                        Label {
-                            Layout.alignment: Qt.AlignHCenter
-                            text: backend.hasCurrentTab ? backend.currentTabTitle : qsTr("No tab open")
-                            font.pixelSize: 24
-                            font.bold: true
-                            color: theme.foreground
-                        }
-
-                        Label {
-                            Layout.alignment: Qt.AlignHCenter
-                            text: backend.hasCurrentTab
-                                ? (backend.currentTabArtist.length > 0 ? backend.currentTabArtist : qsTr("Unknown Artist"))
-                                : qsTr("Choose a tab from Home to start playing or editing.")
-                            font.pixelSize: 14
-                            color: win.mutedColor
-                        }
-
-                        RowLayout {
-                            Layout.alignment: Qt.AlignHCenter
-                            spacing: 10
-
-                            Button {
-                                id: playerFavButton
-                                visible: backend.hasCurrentTab
-                                text: backend.currentTabIsFavorite ? qsTr("★ Favorited") : qsTr("☆ Favorite")
-                                focusPolicy: Qt.NoFocus
-                                Material.roundedScale: theme.radius
-                                onClicked: backend.toggleFavorite()
-                                background: Rectangle {
-                                    implicitWidth: 116
-                                    implicitHeight: 38
-                                    radius: theme.radius
-                                    color: playerFavButton.hovered
-                                        ? Qt.alpha(theme.foreground, 0.1)
-                                        : Qt.alpha(theme.foreground, 0.05)
-                                    border.width: 1
-                                    border.color: backend.currentTabIsFavorite ? theme.accent : win.borderColor
-                                }
-                                contentItem: Label {
-                                    text: playerFavButton.text
-                                    font.pixelSize: 13
-                                    color: backend.currentTabIsFavorite ? theme.accent : theme.foreground
-                                    horizontalAlignment: Text.AlignHCenter
-                                    verticalAlignment: Text.AlignVCenter
-                                }
-                            }
-
-                            Button {
-                                id: backToHomeButton
-                                text: qsTr("Back to Home")
-                                highlighted: true
-                                Material.roundedScale: theme.radius
-                                focusPolicy: Qt.NoFocus
-                                onClicked: backend.showHome()
-                                background: Rectangle {
-                                    implicitWidth: 120
-                                    implicitHeight: 38
-                                    radius: theme.radius
-                                    color: backToHomeButton.hovered ? Qt.lighter(theme.accent, 1.08) : theme.accent
-                                }
-                                contentItem: Label {
-                                    text: backToHomeButton.text
-                                    font.pixelSize: 13
-                                    font.bold: true
-                                    color: theme.accentForeground
-                                    horizontalAlignment: Text.AlignHCenter
-                                    verticalAlignment: Text.AlignVCenter
-                                }
-                            }
-                        }
-                    }
                 }
             }
         }

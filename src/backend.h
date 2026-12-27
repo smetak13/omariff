@@ -39,6 +39,28 @@ class Backend : public QObject {
     Q_PROPERTY(QVariantList selectedBandSongs READ selectedBandSongs NOTIFY selectedBandChanged)
     Q_PROPERTY(int activeTrackIndex READ activeTrackIndex WRITE setActiveTrackIndex NOTIFY activeTrackIndexChanged)
     Q_PROPERTY(QVariantList currentTracks READ currentTracks NOTIFY currentTabChanged)
+    Q_PROPERTY(int documentRevision READ documentRevision NOTIFY documentRevisionChanged)
+    Q_PROPERTY(bool playing READ playing NOTIFY playingChanged)
+    Q_PROPERTY(int playheadMeasure READ playheadMeasure NOTIFY playheadChanged)
+    Q_PROPERTY(int playheadBeat READ playheadBeat NOTIFY playheadChanged)
+    Q_PROPERTY(QString audioSource READ audioSource WRITE setAudioSource NOTIFY audioSourceChanged)
+    Q_PROPERTY(bool originalAudioLocked READ originalAudioLocked NOTIFY transposeChanged)
+    Q_PROPERTY(bool metronomeEnabled READ metronomeEnabled WRITE setMetronomeEnabled NOTIFY metronomeEnabledChanged)
+    Q_PROPERTY(int countInBars READ countInBars WRITE setCountInBars NOTIFY countInBarsChanged)
+    Q_PROPERTY(bool loopEnabled READ loopEnabled WRITE setLoopEnabled NOTIFY loopChanged)
+    Q_PROPERTY(int loopStartMeasure READ loopStartMeasure NOTIFY loopChanged)
+    Q_PROPERTY(int loopEndMeasure READ loopEndMeasure NOTIFY loopChanged)
+    Q_PROPERTY(int speedPercent READ speedPercent WRITE setSpeedPercent NOTIFY speedChanged)
+    Q_PROPERTY(bool gradualSpeedupEnabled READ gradualSpeedupEnabled WRITE setGradualSpeedupEnabled NOTIFY gradualSpeedupChanged)
+    Q_PROPERTY(int gradualStartPercent READ gradualStartPercent WRITE setGradualStartPercent NOTIFY gradualSpeedupChanged)
+    Q_PROPERTY(int gradualStepPercent READ gradualStepPercent WRITE setGradualStepPercent NOTIFY gradualSpeedupChanged)
+    Q_PROPERTY(int gradualTargetPercent READ gradualTargetPercent WRITE setGradualTargetPercent NOTIFY gradualSpeedupChanged)
+    Q_PROPERTY(int transposeSemitones READ transposeSemitones WRITE setTransposeSemitones NOTIFY transposeChanged)
+    Q_PROPERTY(QString activeTrackTuningLabel READ activeTrackTuningLabel NOTIFY activeTrackTuningChanged)
+    Q_PROPERTY(bool activeTrackIsDrums READ activeTrackIsDrums NOTIFY activeTrackIndexChanged)
+    Q_PROPERTY(bool editMode READ editMode WRITE setEditMode NOTIFY editModeChanged)
+    Q_PROPERTY(bool mixerOpen READ mixerOpen WRITE setMixerOpen NOTIFY mixerOpenChanged)
+    Q_PROPERTY(bool tunerOpen READ tunerOpen WRITE setTunerOpen NOTIFY tunerOpenChanged)
 
 public:
     explicit Backend(QObject *parent = nullptr, FilePicker *filePicker = nullptr);
@@ -72,9 +94,50 @@ public:
     int activeTrackIndex() const { return m_activeTrackIndex; }
     void setActiveTrackIndex(int index);
     QVariantList currentTracks() const;
+    int documentRevision() const { return m_documentRevision; }
+    bool playing() const { return m_playing; }
+    int playheadMeasure() const { return m_playheadMeasure; }
+    int playheadBeat() const { return m_playheadBeat; }
+    QString audioSource() const { return m_transposeSemitones != 0 ? QStringLiteral("midi") : m_audioSource; }
+    bool originalAudioLocked() const { return m_transposeSemitones != 0; }
+    bool metronomeEnabled() const { return m_metronomeEnabled; }
+    int countInBars() const { return m_countInBars; }
+    bool loopEnabled() const { return m_loopEnabled; }
+    int loopStartMeasure() const { return m_loopStartMeasure; }
+    int loopEndMeasure() const { return m_loopEndMeasure; }
+    int speedPercent() const { return m_speedPercent; }
+    bool gradualSpeedupEnabled() const { return m_gradualSpeedupEnabled; }
+    int gradualStartPercent() const { return m_gradualStartPercent; }
+    int gradualStepPercent() const { return m_gradualStepPercent; }
+    int gradualTargetPercent() const { return m_gradualTargetPercent; }
+    int transposeSemitones() const { return m_transposeSemitones; }
+    QString activeTrackTuningLabel() const;
+    bool activeTrackIsDrums() const;
+    bool editMode() const { return m_editMode; }
+    bool mixerOpen() const { return m_mixerOpen; }
+    bool tunerOpen() const { return m_tunerOpen; }
 
     Q_INVOKABLE void showHome();
     Q_INVOKABLE void showPlayer();
+    Q_INVOKABLE void togglePlay();
+    Q_INVOKABLE void stopPlayback();
+    Q_INVOKABLE void seekTo(int measureIndex, int beatIndex);
+    Q_INVOKABLE void jumpToStart();
+    Q_INVOKABLE void setAudioSource(const QString &source);
+    Q_INVOKABLE void setMetronomeEnabled(bool enabled);
+    Q_INVOKABLE void setCountInBars(int bars);
+    Q_INVOKABLE void setLoopEnabled(bool enabled);
+    Q_INVOKABLE void setLoopRange(int startMeasure, int endMeasure);
+    Q_INVOKABLE void clearLoopRange();
+    Q_INVOKABLE void setSpeedPercent(int percent);
+    Q_INVOKABLE void setGradualSpeedupEnabled(bool enabled);
+    Q_INVOKABLE void setGradualStartPercent(int percent);
+    Q_INVOKABLE void setGradualStepPercent(int percent);
+    Q_INVOKABLE void setGradualTargetPercent(int percent);
+    Q_INVOKABLE void setTransposeSemitones(int semitones);
+    Q_INVOKABLE void setEditMode(bool enabled);
+    Q_INVOKABLE void setMixerOpen(bool open);
+    Q_INVOKABLE void setTunerOpen(bool open);
     Q_INVOKABLE bool openLocalTab(const QString &id);
     Q_INVOKABLE void openIndexedTab(const QString &id,
                                     const QString &filePath,
@@ -121,6 +184,20 @@ signals:
     void searchResultsChanged();
     void selectedBandChanged();
     void activeTrackIndexChanged();
+    void documentRevisionChanged();
+    void playingChanged();
+    void playheadChanged();
+    void audioSourceChanged();
+    void metronomeEnabledChanged();
+    void countInBarsChanged();
+    void loopChanged();
+    void speedChanged();
+    void gradualSpeedupChanged();
+    void transposeChanged();
+    void activeTrackTuningChanged();
+    void editModeChanged();
+    void mixerOpenChanged();
+    void tunerOpenChanged();
 
 private:
     struct PendingIndexedOpen {
@@ -141,6 +218,25 @@ private:
     FilePicker *m_filePicker = nullptr;
     TabDocument m_currentTab;
     int m_activeTrackIndex = 0;
+    int m_documentRevision = 0;
+    bool m_playing = false;
+    int m_playheadMeasure = 0;
+    int m_playheadBeat = 0;
+    QString m_audioSource = QStringLiteral("midi");
+    bool m_metronomeEnabled = false;
+    int m_countInBars = 0;
+    bool m_loopEnabled = false;
+    int m_loopStartMeasure = -1;
+    int m_loopEndMeasure = -1;
+    int m_speedPercent = 100;
+    bool m_gradualSpeedupEnabled = false;
+    int m_gradualStartPercent = 50;
+    int m_gradualStepPercent = 5;
+    int m_gradualTargetPercent = 100;
+    int m_transposeSemitones = 0;
+    bool m_editMode = false;
+    bool m_mixerOpen = false;
+    bool m_tunerOpen = false;
     QString m_errorMessage;
 
     QString m_searchQuery;

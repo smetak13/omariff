@@ -266,7 +266,10 @@ void Backend::setActiveTrackIndex(int index) {
     if (m_activeTrackIndex == index)
         return;
     m_activeTrackIndex = index;
+    ++m_documentRevision;
     emit activeTrackIndexChanged();
+    emit activeTrackTuningChanged();
+    emit documentRevisionChanged();
 }
 
 QVariantList Backend::currentTracks() const {
@@ -283,6 +286,203 @@ QVariantList Backend::currentTracks() const {
         });
     }
     return out;
+}
+
+QString Backend::activeTrackTuningLabel() const {
+    if (m_activeTrackIndex < 0 || m_activeTrackIndex >= m_currentTab.tracks.size())
+        return {};
+    const Track &t = m_currentTab.tracks[m_activeTrackIndex];
+    if (t.isDrums)
+        return QStringLiteral("Drums");
+    return ::tuningLabel(t.tuning, m_transposeSemitones);
+}
+
+bool Backend::activeTrackIsDrums() const {
+    if (m_activeTrackIndex < 0 || m_activeTrackIndex >= m_currentTab.tracks.size())
+        return false;
+    return m_currentTab.tracks[m_activeTrackIndex].isDrums;
+}
+
+void Backend::togglePlay() {
+    if (!m_currentTab.isValid())
+        return;
+    m_playing = !m_playing;
+    emit playingChanged();
+}
+
+void Backend::stopPlayback() {
+    const bool wasPlaying = m_playing;
+    m_playing = false;
+    if (wasPlaying)
+        emit playingChanged();
+    jumpToStart();
+}
+
+void Backend::seekTo(int measureIndex, int beatIndex) {
+    if (m_activeTrackIndex < 0 || m_activeTrackIndex >= m_currentTab.tracks.size())
+        return;
+    const Track &t = m_currentTab.tracks[m_activeTrackIndex];
+    if (t.measures.isEmpty())
+        return;
+    const int clampedMeasure = qBound(0, measureIndex, static_cast<int>(t.measures.size()) - 1);
+    const int beatCount = static_cast<int>(t.measures[clampedMeasure].beats.size());
+    const int clampedBeat = beatCount > 0 ? qBound(0, beatIndex, beatCount - 1) : 0;
+    if (m_playheadMeasure == clampedMeasure && m_playheadBeat == clampedBeat)
+        return;
+    m_playheadMeasure = clampedMeasure;
+    m_playheadBeat = clampedBeat;
+    emit playheadChanged();
+}
+
+void Backend::jumpToStart() {
+    const int targetMeasure = (m_loopEnabled && m_loopStartMeasure >= 0) ? m_loopStartMeasure : 0;
+    seekTo(targetMeasure, 0);
+}
+
+void Backend::setAudioSource(const QString &source) {
+    const QString normalized = (source == QLatin1String("original"))
+        ? QStringLiteral("original")
+        : QStringLiteral("midi");
+    if (m_transposeSemitones != 0 && normalized == QLatin1String("original"))
+        return;
+    if (m_audioSource == normalized)
+        return;
+    m_audioSource = normalized;
+    emit audioSourceChanged();
+}
+
+void Backend::setMetronomeEnabled(bool enabled) {
+    if (m_metronomeEnabled == enabled)
+        return;
+    m_metronomeEnabled = enabled;
+    emit metronomeEnabledChanged();
+}
+
+void Backend::setCountInBars(int bars) {
+    const int normalized = (bars == 1 || bars == 2) ? bars : 0;
+    if (m_countInBars == normalized)
+        return;
+    m_countInBars = normalized;
+    emit countInBarsChanged();
+}
+
+void Backend::setLoopEnabled(bool enabled) {
+    if (enabled && (m_loopStartMeasure < 0 || m_loopEndMeasure < 0)) {
+        if (m_activeTrackIndex >= 0 && m_activeTrackIndex < m_currentTab.tracks.size()
+            && !m_currentTab.tracks[m_activeTrackIndex].measures.isEmpty()) {
+            const int last = static_cast<int>(m_currentTab.tracks[m_activeTrackIndex].measures.size()) - 1;
+            const int m = qBound(0, m_playheadMeasure, last);
+            m_loopStartMeasure = m;
+            m_loopEndMeasure = m;
+        }
+    }
+    if (m_loopEnabled == enabled)
+        return;
+    m_loopEnabled = enabled;
+    emit loopChanged();
+}
+
+void Backend::setLoopRange(int startMeasure, int endMeasure) {
+    if (m_activeTrackIndex < 0 || m_activeTrackIndex >= m_currentTab.tracks.size())
+        return;
+    const int count = static_cast<int>(m_currentTab.tracks[m_activeTrackIndex].measures.size());
+    if (count <= 0)
+        return;
+    int a = qBound(0, startMeasure, count - 1);
+    int b = qBound(0, endMeasure, count - 1);
+    if (a > b)
+        std::swap(a, b);
+    if (m_loopStartMeasure == a && m_loopEndMeasure == b && m_loopEnabled)
+        return;
+    m_loopStartMeasure = a;
+    m_loopEndMeasure = b;
+    m_loopEnabled = true;
+    emit loopChanged();
+}
+
+void Backend::clearLoopRange() {
+    if (!m_loopEnabled && m_loopStartMeasure == -1 && m_loopEndMeasure == -1)
+        return;
+    m_loopEnabled = false;
+    m_loopStartMeasure = -1;
+    m_loopEndMeasure = -1;
+    emit loopChanged();
+}
+
+void Backend::setSpeedPercent(int percent) {
+    const int clamped = qBound(25, percent, 200);
+    if (m_speedPercent == clamped)
+        return;
+    m_speedPercent = clamped;
+    emit speedChanged();
+}
+
+void Backend::setGradualSpeedupEnabled(bool enabled) {
+    if (m_gradualSpeedupEnabled == enabled)
+        return;
+    m_gradualSpeedupEnabled = enabled;
+    emit gradualSpeedupChanged();
+}
+
+void Backend::setGradualStartPercent(int percent) {
+    const int clamped = qBound(25, percent, 200);
+    if (m_gradualStartPercent == clamped)
+        return;
+    m_gradualStartPercent = clamped;
+    if (m_gradualTargetPercent < m_gradualStartPercent)
+        m_gradualTargetPercent = m_gradualStartPercent;
+    emit gradualSpeedupChanged();
+}
+
+void Backend::setGradualStepPercent(int percent) {
+    const int clamped = qBound(1, percent, 50);
+    if (m_gradualStepPercent == clamped)
+        return;
+    m_gradualStepPercent = clamped;
+    emit gradualSpeedupChanged();
+}
+
+void Backend::setGradualTargetPercent(int percent) {
+    const int clamped = qBound(25, percent, 200);
+    if (m_gradualTargetPercent == clamped)
+        return;
+    m_gradualTargetPercent = clamped;
+    if (m_gradualStartPercent > m_gradualTargetPercent)
+        m_gradualStartPercent = m_gradualTargetPercent;
+    emit gradualSpeedupChanged();
+}
+
+void Backend::setTransposeSemitones(int semitones) {
+    const int clamped = qBound(-12, semitones, 12);
+    if (m_transposeSemitones == clamped)
+        return;
+    const QString prevEffectiveSource = audioSource();
+    m_transposeSemitones = clamped;
+    emit transposeChanged();
+    emit activeTrackTuningChanged();
+    if (prevEffectiveSource != audioSource())
+        emit audioSourceChanged();
+}
+
+void Backend::setEditMode(bool enabled) {
+    if (m_editMode == enabled)
+        return;
+    m_editMode = enabled;
+    emit editModeChanged();
+}
+
+void Backend::setMixerOpen(bool open) {
+    if (m_mixerOpen == open)
+        return;
+    m_mixerOpen = open;
+    emit mixerOpenChanged();
+}
+
+void Backend::setTunerOpen(bool open) {
+    if (m_tunerOpen == open)
+        return;
+    m_tunerOpen = open;
+    emit tunerOpenChanged();
 }
 
 void Backend::clearError() {
@@ -357,9 +557,26 @@ void Backend::cancelImport() {
 void Backend::openDocument(const TabDocument &doc) {
     m_currentTab = doc;
     m_activeTrackIndex = defaultTrackIndex(m_currentTab);
+    ++m_documentRevision;
+    m_playing = false;
+    m_playheadMeasure = 0;
+    m_playheadBeat = 0;
+    m_loopEnabled = false;
+    m_loopStartMeasure = -1;
+    m_loopEndMeasure = -1;
+    m_transposeSemitones = 0;
+    m_editMode = false;
     m_library.recordHistory(m_currentTab);
     emit currentTabChanged();
     emit activeTrackIndexChanged();
+    emit activeTrackTuningChanged();
+    emit documentRevisionChanged();
+    emit playingChanged();
+    emit playheadChanged();
+    emit loopChanged();
+    emit transposeChanged();
+    emit audioSourceChanged();
+    emit editModeChanged();
     setCurrentView(QStringLiteral("player"));
 }
 
