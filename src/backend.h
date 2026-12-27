@@ -171,7 +171,7 @@ public:
     QString activeTrackTuningLabel() const;
     bool activeTrackIsDrums() const;
     bool editMode() const { return m_editMode; }
-    bool isDirty() const { return m_tabEditor.isDirty(m_currentTab); }
+    bool isDirty() const;
     bool canUndo() const { return m_tabEditor.canUndo(); }
     bool canRedo() const { return m_tabEditor.canRedo(); }
     bool hasMeasureClipboard() const { return m_tabEditor.hasMeasureClipboard(); }

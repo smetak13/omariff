@@ -111,15 +111,6 @@ void TabEditor::updateSavedFavorite(bool favorite) {
     emit stateChanged();
 }
 
-void TabEditor::updateSavedTrackMix(int trackIndex, double volume, bool muted, bool solo) {
-    if (trackIndex < 0 || trackIndex >= m_savedSnapshot.tracks.size())
-        return;
-    Track &t = m_savedSnapshot.tracks[trackIndex];
-    t.volume = volume;
-    t.muted = muted;
-    t.solo = solo;
-}
-
 void TabEditor::syncAudioOffset(const TabDocument &doc) {
     m_savedSnapshot.hasAudioOffset = doc.hasAudioOffset;
     m_savedSnapshot.audioOffsetMs = doc.audioOffsetMs;

@@ -549,6 +549,7 @@ void Backend::setAudioSource(const QString &source) {
 
     m_audioSource = normalized;
     emit audioSourceChanged();
+    emit editorStateChanged();
 }
 
 void Backend::setMetronomeEnabled(bool enabled) {
@@ -558,6 +559,7 @@ void Backend::setMetronomeEnabled(bool enabled) {
     m_midiEngine.setMetronomeEnabled(enabled);
     m_audioSyncEngine.setMetronomeEnabled(enabled);
     emit metronomeEnabledChanged();
+    emit editorStateChanged();
 }
 
 void Backend::setCountInBars(int bars) {
@@ -568,6 +570,7 @@ void Backend::setCountInBars(int bars) {
     m_midiEngine.setCountInBars(normalized);
     m_audioSyncEngine.setCountInBars(normalized);
     emit countInBarsChanged();
+    emit editorStateChanged();
 }
 
 void Backend::setLoopEnabled(bool enabled) {
@@ -586,6 +589,7 @@ void Backend::setLoopEnabled(bool enabled) {
     m_midiEngine.setLoopState(m_loopEnabled, m_loopStartMeasure, m_loopEndMeasure);
     m_audioSyncEngine.setLoopState(m_loopEnabled, m_loopStartMeasure, m_loopEndMeasure);
     emit loopChanged();
+    emit editorStateChanged();
 }
 
 void Backend::setLoopRange(int startMeasure, int endMeasure) {
@@ -606,6 +610,7 @@ void Backend::setLoopRange(int startMeasure, int endMeasure) {
     m_midiEngine.setLoopState(m_loopEnabled, m_loopStartMeasure, m_loopEndMeasure);
     m_audioSyncEngine.setLoopState(m_loopEnabled, m_loopStartMeasure, m_loopEndMeasure);
     emit loopChanged();
+    emit editorStateChanged();
 }
 
 void Backend::clearLoopRange() {
@@ -617,6 +622,7 @@ void Backend::clearLoopRange() {
     m_midiEngine.setLoopState(false, -1, -1);
     m_audioSyncEngine.setLoopState(false, -1, -1);
     emit loopChanged();
+    emit editorStateChanged();
 }
 
 void Backend::setSpeedPercent(int percent) {
@@ -627,6 +633,7 @@ void Backend::setSpeedPercent(int percent) {
     m_midiEngine.setSpeedPercent(clamped);
     m_audioSyncEngine.setSpeedPercent(clamped);
     emit speedChanged();
+    emit editorStateChanged();
 }
 
 void Backend::setGradualSpeedupEnabled(bool enabled) {
@@ -646,6 +653,7 @@ void Backend::setGradualSpeedupEnabled(bool enabled) {
     if (m_gradualSpeedupEnabled)
         setSpeedPercent(m_gradualStartPercent);
     emit gradualSpeedupChanged();
+    emit editorStateChanged();
 }
 
 void Backend::setGradualStartPercent(int percent) {
@@ -668,6 +676,7 @@ void Backend::setGradualStartPercent(int percent) {
     if (m_gradualSpeedupEnabled && !m_playing)
         setSpeedPercent(m_gradualStartPercent);
     emit gradualSpeedupChanged();
+    emit editorStateChanged();
 }
 
 void Backend::setGradualStepPercent(int percent) {
@@ -686,6 +695,7 @@ void Backend::setGradualStepPercent(int percent) {
         m_gradualStepPercent,
         m_gradualTargetPercent);
     emit gradualSpeedupChanged();
+    emit editorStateChanged();
 }
 
 void Backend::setGradualTargetPercent(int percent) {
@@ -706,6 +716,7 @@ void Backend::setGradualTargetPercent(int percent) {
         m_gradualStepPercent,
         m_gradualTargetPercent);
     emit gradualSpeedupChanged();
+    emit editorStateChanged();
 }
 
 void Backend::setTransposeSemitones(int semitones) {
@@ -726,6 +737,7 @@ void Backend::setTransposeSemitones(int semitones) {
     emit activeTrackTuningChanged();
     if (prevEffectiveSource != audioSource())
         emit audioSourceChanged();
+    emit editorStateChanged();
 }
 
 void Backend::nudgeAudioOffset(int deltaMs) {
@@ -1212,9 +1224,9 @@ void Backend::setTrackMuted(int trackIndex, bool muted) {
     if (t.muted == muted)
         return;
     t.muted = muted;
-    m_tabEditor.updateSavedTrackMix(trackIndex, t.volume, t.muted, t.solo);
     m_midiEngine.setTrackMix(trackIndex, t.volume, t.muted, t.solo);
     emit tracksChanged();
+    emit editorStateChanged();
 }
 
 void Backend::setTrackSolo(int trackIndex, bool solo) {
@@ -1224,9 +1236,9 @@ void Backend::setTrackSolo(int trackIndex, bool solo) {
     if (t.solo == solo)
         return;
     t.solo = solo;
-    m_tabEditor.updateSavedTrackMix(trackIndex, t.volume, t.muted, t.solo);
     m_midiEngine.setTrackMix(trackIndex, t.volume, t.muted, t.solo);
     emit tracksChanged();
+    emit editorStateChanged();
 }
 
 void Backend::setTrackVolume(int trackIndex, double volume) {
@@ -1237,8 +1249,8 @@ void Backend::setTrackVolume(int trackIndex, double volume) {
     if (qFuzzyCompare(t.volume + 1.0, clamped + 1.0))
         return;
     t.volume = clamped;
-    m_tabEditor.updateSavedTrackMix(trackIndex, t.volume, t.muted, t.solo);
     m_midiEngine.setTrackMix(trackIndex, t.volume, t.muted, t.solo);
+    emit editorStateChanged();
 }
 
 void Backend::resetMixer() {
@@ -1249,10 +1261,10 @@ void Backend::resetMixer() {
         t.volume = 1.0;
         t.muted = false;
         t.solo = false;
-        m_tabEditor.updateSavedTrackMix(i, t.volume, t.muted, t.solo);
         m_midiEngine.setTrackMix(i, t.volume, t.muted, t.solo);
     }
     emit tracksChanged();
+    emit editorStateChanged();
 }
 
 void Backend::clearError() {
@@ -1324,6 +1336,13 @@ void Backend::cancelImport() {
     m_gpImporter.cancel();
 }
 
+bool Backend::isDirty() const {
+    if (!m_currentTab.isValid())
+        return false;
+    return m_tabEditor.isDirty(m_currentTab)
+        || currentPlaybackSettings() != m_currentTab.playbackSettings;
+}
+
 PlaybackSettings Backend::currentPlaybackSettings() const {
     PlaybackSettings ps;
     ps.activeTrackIndex = m_activeTrackIndex;
@@ -1386,6 +1405,7 @@ void Backend::openDocument(const TabDocument &doc) {
     m_gradualTargetPercent = qBound(m_gradualStartPercent, ps.gradualTargetPercent, 200);
 
     m_editMode = false;
+    m_currentTab.playbackSettings = currentPlaybackSettings();
     m_tabEditor.resetForDocument(m_currentTab);
 
     m_midiEngine.setDocument(m_currentTab, m_activeTrackIndex);
