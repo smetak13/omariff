@@ -181,9 +181,14 @@ void Backend::openIndexedTab(const QString &id,
                              const QString &fallbackArtist) {
     if (!id.isEmpty()) {
         if (const std::optional<TabDocument> cached = m_library.loadTab(id); cached.has_value()) {
-            clearError();
-            openDocument(*cached);
-            return;
+            const bool needsRefresh = !cached->isCustom
+                && cached->formatVersion < kCurrentTabFormatVersion
+                && !filePath.trimmed().isEmpty();
+            if (!needsRefresh) {
+                clearError();
+                openDocument(*cached);
+                return;
+            }
         }
     }
     if (filePath.trimmed().isEmpty()) {

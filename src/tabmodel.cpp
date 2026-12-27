@@ -101,6 +101,8 @@ QJsonObject Beat::toJson() const {
         obj.insert(QStringLiteral("pickStroke"), pickStroke);
     if (brush != 0)
         obj.insert(QStringLiteral("brush"), brush);
+    if (!text.isEmpty())
+        obj.insert(QStringLiteral("text"), text);
     return obj;
 }
 
@@ -118,6 +120,7 @@ Beat Beat::fromJson(const QJsonObject &obj) {
     b.pop = obj.value(QStringLiteral("pop")).toBool(false);
     b.pickStroke = obj.value(QStringLiteral("pickStroke")).toInt(0);
     b.brush = obj.value(QStringLiteral("brush")).toInt(0);
+    b.text = obj.value(QStringLiteral("text")).toString();
     const QJsonArray notesArr = obj.value(QStringLiteral("notes")).toArray();
     b.notes.reserve(notesArr.size());
     for (const QJsonValue &v : notesArr)
@@ -224,6 +227,7 @@ QJsonObject TabDocument::toJson() const {
         {QStringLiteral("title"), title},
         {QStringLiteral("artist"), artist},
         {QStringLiteral("source"), source},
+        {QStringLiteral("formatVersion"), formatVersion},
         {QStringLiteral("isFavorite"), isFavorite},
         {QStringLiteral("isCustom"), isCustom},
         {QStringLiteral("songsterrSongId"), songsterrSongId},
@@ -240,6 +244,7 @@ TabDocument TabDocument::fromJson(const QJsonObject &obj) {
     doc.title = obj.value(QStringLiteral("title")).toString();
     doc.artist = obj.value(QStringLiteral("artist")).toString();
     doc.source = obj.value(QStringLiteral("source")).toString(QStringLiteral("local"));
+    doc.formatVersion = obj.value(QStringLiteral("formatVersion")).toInt(1);
     doc.isFavorite = obj.value(QStringLiteral("isFavorite")).toBool(false);
     doc.isCustom = obj.value(QStringLiteral("isCustom")).toBool(false);
     doc.songsterrSongId = obj.value(QStringLiteral("songsterrSongId")).toInt(0);

@@ -752,14 +752,16 @@ void TabCanvas::drawMeasure(QPainter *painter, const Track &track, const Measure
     const auto drawSpanner = [&](bool useLetRing, qreal spannerY, const QString &label, bool prevCont, bool nextCont) {
         int bi = 0;
         while (bi < measure.beats.size() && bi < ml.beats.size()) {
-            const bool active = useLetRing ? measure.beats[bi].letRing : measure.beats[bi].palmMute;
+            const Beat &curBeat = measure.beats[bi];
+            const bool active = (useLetRing ? curBeat.letRing : curBeat.palmMute) && curBeat.text.isEmpty();
             if (!active) {
                 ++bi;
                 continue;
             }
             int endBi = bi;
             while (endBi + 1 < measure.beats.size() && endBi + 1 < ml.beats.size()
-                   && (useLetRing ? measure.beats[endBi + 1].letRing : measure.beats[endBi + 1].palmMute)) {
+                   && (useLetRing ? measure.beats[endBi + 1].letRing : measure.beats[endBi + 1].palmMute)
+                   && measure.beats[endBi + 1].text.isEmpty()) {
                 ++endBi;
             }
             const bool continuesFromPrev = (bi == 0 && prevCont);
@@ -803,6 +805,25 @@ void TabCanvas::drawMeasure(QPainter *painter, const Track &track, const Measure
 
     drawSpanner(false, row.staffTop - 22.0, QStringLiteral("P.M."), prevMeasureEndsPm, nextMeasureStartsPm);
     drawSpanner(true, row.staffTop - 22.0, QStringLiteral("let ring"), prevMeasureEndsLr, nextMeasureStartsLr);
+
+    for (int i = 0; i < measure.beats.size() && i < ml.beats.size(); ++i) {
+        const QString &txt = measure.beats[i].text;
+        if (txt.isEmpty())
+            continue;
+        QFont txtFont = painter->font();
+        txtFont.setPixelSize(9);
+        txtFont.setBold(true);
+        txtFont.setItalic(false);
+        const QFontMetricsF txtFm(txtFont);
+        const qreal tx = ml.beats[i].x - 6.0;
+        const qreal maxW = std::max<qreal>(24.0, ml.rect.right() - tx - 2.0);
+        const qreal tw = std::min(maxW, txtFm.horizontalAdvance(txt) + 4.0);
+        painter->setFont(txtFont);
+        painter->setPen(m_mutedColor);
+        painter->drawText(QRectF(tx, row.staffTop - 29.0, tw, 12.0),
+                          Qt::AlignLeft | Qt::AlignVCenter,
+                          txtFm.elidedText(txt, Qt::ElideRight, tw));
+    }
 
     QFont fretFont = painter->font();
     fretFont.setPixelSize(12);

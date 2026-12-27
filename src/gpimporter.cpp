@@ -618,8 +618,18 @@ QVector<Beat> readGpVoice(GpBinaryReader &r, int version, int stringCount, bool 
         if (flags & 0x02)
             skipGpChord(r, version);
 
-        if (flags & 0x04)
-            r.readIntByteSizeString();
+        if (flags & 0x04) {
+            const QString txt = r.readIntByteSizeString().trimmed();
+            if (!txt.isEmpty()) {
+                beat.text = txt;
+                static const QRegularExpression pmRx(QStringLiteral(R"(\b(?:p\.?\s*m\.?|palm\s*mut\w*)\b)"), QRegularExpression::CaseInsensitiveOption);
+                static const QRegularExpression lrRx(QStringLiteral(R"(\blet\s+ring\b)"), QRegularExpression::CaseInsensitiveOption);
+                if (pmRx.match(txt).hasMatch())
+                    beat.palmMute = true;
+                if (lrRx.match(txt).hasMatch())
+                    beat.letRing = true;
+            }
+        }
 
         bool beatVibrato = false;
         if (flags & 0x08)
@@ -1023,6 +1033,7 @@ struct GpifBeat {
     bool pop = false;
     int pickStroke = 0;
     int brush = 0;
+    QString text;
 };
 
 struct GpifNote {
@@ -1324,6 +1335,8 @@ std::optional<TabDocument> parseGpifXml(const QByteArray &xmlBytes, const QStrin
                         } else if (xml.name() == QLatin1String("GraceNotes")) {
                             beat.grace = true;
                             xml.skipCurrentElement();
+                        } else if (xml.name() == QLatin1String("FreeText")) {
+                            beat.text = xml.readElementText().trimmed();
                         } else if (xml.name() == QLatin1String("Properties")) {
                             while (xml.readNextStartElement()) {
                                 if (xml.name() == QLatin1String("Property")) {
@@ -1615,6 +1628,7 @@ std::optional<TabDocument> parseGpifXml(const QByteArray &xmlBytes, const QStrin
                     beat.pop = srcBeat.pop;
                     beat.pickStroke = srcBeat.pickStroke;
                     beat.brush = srcBeat.brush;
+                    beat.text = srcBeat.text;
 
                     for (const QString &nid : srcBeat.noteIds) {
                         if (!notesById.contains(nid))

@@ -40,6 +40,7 @@ struct Beat {
     bool pop = false;
     int pickStroke = 0;
     int brush = 0;
+    QString text;
     QVector<Note> notes;
 
     bool operator==(const Beat &) const = default;
@@ -86,11 +87,14 @@ struct SyncPoint {
     static SyncPoint fromJson(const QJsonObject &obj);
 };
 
+constexpr int kCurrentTabFormatVersion = 2;
+
 struct TabDocument {
     QString id;
     QString title;
     QString artist;
     QString source = QStringLiteral("local");
+    int formatVersion = kCurrentTabFormatVersion;
     bool isFavorite = false;
     bool isCustom = false;
     int songsterrSongId = 0;
