@@ -30,7 +30,7 @@ Each task below is designed to be completed by **one fresh agent session** in is
 
 ---
 
-- [ ] **Task 2: Canonical `TabDocument` Model, Local Library & Recent 10 History**
+- [x] **Task 2: Canonical `TabDocument` Model, Local Library & Recent 10 History**
   - **Goal**: Build the core data structures, JSON persistence, tuning utilities, and local library/history manager.
   - **Files**: `src/tabmodel.{h,cpp}`, `src/library.{h,cpp}`, wire into `src/backend.{h,cpp}`.
   - **Details**:

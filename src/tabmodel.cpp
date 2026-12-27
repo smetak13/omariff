@@ -1,0 +1,306 @@
+#include "tabmodel.h"
+
+#include <QJsonArray>
+#include <QStringList>
+#include <QUuid>
+#include <algorithm>
+#include <array>
+
+namespace {
+
+constexpr std::array<const char *, 12> kNoteNames = {
+    "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"
+};
+
+QString defaultTrackName(int instrument, bool isDrums) {
+    if (isDrums)
+        return QStringLiteral("Drums");
+    if (instrument >= 32 && instrument <= 39)
+        return QStringLiteral("Bass");
+    if (instrument >= 0 && instrument <= 7)
+        return QStringLiteral("Keys");
+    return QStringLiteral("Guitar");
+}
+
+}
+
+QJsonObject Note::toJson() const {
+    return {
+        {QStringLiteral("string"), string},
+        {QStringLiteral("fret"), fret},
+        {QStringLiteral("tie"), tie},
+        {QStringLiteral("ghost"), ghost},
+        {QStringLiteral("hammerOn"), hammerOn},
+        {QStringLiteral("slide"), slide},
+        {QStringLiteral("bend"), bend},
+        {QStringLiteral("vibrato"), vibrato}
+    };
+}
+
+Note Note::fromJson(const QJsonObject &obj) {
+    Note n;
+    n.string = obj.value(QStringLiteral("string")).toInt(0);
+    n.fret = obj.value(QStringLiteral("fret")).toInt(0);
+    n.tie = obj.value(QStringLiteral("tie")).toBool(false);
+    n.ghost = obj.value(QStringLiteral("ghost")).toBool(false);
+    n.hammerOn = obj.value(QStringLiteral("hammerOn")).toBool(false);
+    n.slide = obj.value(QStringLiteral("slide")).toBool(false);
+    n.bend = obj.value(QStringLiteral("bend")).toBool(false);
+    n.vibrato = obj.value(QStringLiteral("vibrato")).toBool(false);
+    return n;
+}
+
+QJsonObject Beat::toJson() const {
+    QJsonArray notesArr;
+    for (const Note &n : notes)
+        notesArr.append(n.toJson());
+    return {
+        {QStringLiteral("duration"), duration},
+        {QStringLiteral("dotted"), dotted},
+        {QStringLiteral("tuplet"), tuplet},
+        {QStringLiteral("rest"), rest},
+        {QStringLiteral("palmMute"), palmMute},
+        {QStringLiteral("notes"), notesArr}
+    };
+}
+
+Beat Beat::fromJson(const QJsonObject &obj) {
+    Beat b;
+    b.duration = obj.value(QStringLiteral("duration")).toInt(4);
+    b.dotted = obj.value(QStringLiteral("dotted")).toBool(false);
+    b.tuplet = obj.value(QStringLiteral("tuplet")).toInt(0);
+    b.rest = obj.value(QStringLiteral("rest")).toBool(false);
+    b.palmMute = obj.value(QStringLiteral("palmMute")).toBool(false);
+    const QJsonArray notesArr = obj.value(QStringLiteral("notes")).toArray();
+    b.notes.reserve(notesArr.size());
+    for (const QJsonValue &v : notesArr)
+        b.notes.append(Note::fromJson(v.toObject()));
+    return b;
+}
+
+QJsonObject Measure::toJson() const {
+    QJsonArray beatsArr;
+    for (const Beat &b : beats)
+        beatsArr.append(b.toJson());
+    return {
+        {QStringLiteral("tempo"), tempo},
+        {QStringLiteral("timeSigNum"), timeSigNum},
+        {QStringLiteral("timeSigDen"), timeSigDen},
+        {QStringLiteral("marker"), marker},
+        {QStringLiteral("beats"), beatsArr}
+    };
+}
+
+Measure Measure::fromJson(const QJsonObject &obj) {
+    Measure m;
+    m.tempo = obj.value(QStringLiteral("tempo")).toInt(120);
+    m.timeSigNum = obj.value(QStringLiteral("timeSigNum")).toInt(4);
+    m.timeSigDen = obj.value(QStringLiteral("timeSigDen")).toInt(4);
+    m.marker = obj.value(QStringLiteral("marker")).toString();
+    const QJsonArray beatsArr = obj.value(QStringLiteral("beats")).toArray();
+    m.beats.reserve(beatsArr.size());
+    for (const QJsonValue &v : beatsArr)
+        m.beats.append(Beat::fromJson(v.toObject()));
+    return m;
+}
+
+QJsonObject Track::toJson() const {
+    QJsonArray tuningArr;
+    for (int midi : tuning)
+        tuningArr.append(midi);
+    QJsonArray measuresArr;
+    for (const Measure &m : measures)
+        measuresArr.append(m.toJson());
+    return {
+        {QStringLiteral("name"), name},
+        {QStringLiteral("instrument"), instrument},
+        {QStringLiteral("isDrums"), isDrums},
+        {QStringLiteral("tuning"), tuningArr},
+        {QStringLiteral("capo"), capo},
+        {QStringLiteral("volume"), volume},
+        {QStringLiteral("muted"), muted},
+        {QStringLiteral("solo"), solo},
+        {QStringLiteral("measures"), measuresArr}
+    };
+}
+
+Track Track::fromJson(const QJsonObject &obj) {
+    Track t;
+    t.name = obj.value(QStringLiteral("name")).toString();
+    t.instrument = obj.value(QStringLiteral("instrument")).toInt(30);
+    t.isDrums = obj.value(QStringLiteral("isDrums")).toBool(false);
+    const QJsonArray tuningArr = obj.value(QStringLiteral("tuning")).toArray();
+    t.tuning.reserve(tuningArr.size());
+    for (const QJsonValue &v : tuningArr)
+        t.tuning.append(v.toInt());
+    t.capo = obj.value(QStringLiteral("capo")).toInt(0);
+    t.volume = obj.value(QStringLiteral("volume")).toDouble(1.0);
+    t.muted = obj.value(QStringLiteral("muted")).toBool(false);
+    t.solo = obj.value(QStringLiteral("solo")).toBool(false);
+    const QJsonArray measuresArr = obj.value(QStringLiteral("measures")).toArray();
+    t.measures.reserve(measuresArr.size());
+    for (const QJsonValue &v : measuresArr)
+        t.measures.append(Measure::fromJson(v.toObject()));
+    return t;
+}
+
+QJsonObject SyncPoint::toJson() const {
+    return {
+        {QStringLiteral("measureIndex"), measureIndex},
+        {QStringLiteral("timeSec"), timeSec}
+    };
+}
+
+SyncPoint SyncPoint::fromJson(const QJsonObject &obj) {
+    SyncPoint sp;
+    sp.measureIndex = obj.value(QStringLiteral("measureIndex")).toInt(0);
+    sp.timeSec = obj.value(QStringLiteral("timeSec")).toDouble(0.0);
+    return sp;
+}
+
+QJsonObject TabDocument::toJson() const {
+    QJsonArray syncArr;
+    for (const SyncPoint &sp : syncPoints)
+        syncArr.append(sp.toJson());
+    QJsonArray tracksArr;
+    for (const Track &t : tracks)
+        tracksArr.append(t.toJson());
+    return {
+        {QStringLiteral("id"), id},
+        {QStringLiteral("title"), title},
+        {QStringLiteral("artist"), artist},
+        {QStringLiteral("source"), source},
+        {QStringLiteral("isFavorite"), isFavorite},
+        {QStringLiteral("isCustom"), isCustom},
+        {QStringLiteral("songsterrSongId"), songsterrSongId},
+        {QStringLiteral("songsterrRevisionId"), songsterrRevisionId},
+        {QStringLiteral("youtubeVideoId"), youtubeVideoId},
+        {QStringLiteral("syncPoints"), syncArr},
+        {QStringLiteral("tracks"), tracksArr}
+    };
+}
+
+TabDocument TabDocument::fromJson(const QJsonObject &obj) {
+    TabDocument doc;
+    doc.id = obj.value(QStringLiteral("id")).toString();
+    doc.title = obj.value(QStringLiteral("title")).toString();
+    doc.artist = obj.value(QStringLiteral("artist")).toString();
+    doc.source = obj.value(QStringLiteral("source")).toString(QStringLiteral("local"));
+    doc.isFavorite = obj.value(QStringLiteral("isFavorite")).toBool(false);
+    doc.isCustom = obj.value(QStringLiteral("isCustom")).toBool(false);
+    doc.songsterrSongId = obj.value(QStringLiteral("songsterrSongId")).toInt(0);
+    doc.songsterrRevisionId = obj.value(QStringLiteral("songsterrRevisionId")).toInt(0);
+    doc.youtubeVideoId = obj.value(QStringLiteral("youtubeVideoId")).toString();
+    const QJsonArray syncArr = obj.value(QStringLiteral("syncPoints")).toArray();
+    doc.syncPoints.reserve(syncArr.size());
+    for (const QJsonValue &v : syncArr)
+        doc.syncPoints.append(SyncPoint::fromJson(v.toObject()));
+    const QJsonArray tracksArr = obj.value(QStringLiteral("tracks")).toArray();
+    doc.tracks.reserve(tracksArr.size());
+    for (const QJsonValue &v : tracksArr)
+        doc.tracks.append(Track::fromJson(v.toObject()));
+    return doc;
+}
+
+QString midiNoteName(int midiNote) {
+    const int clamped = std::clamp(midiNote, 0, 127);
+    const int octave = (clamped / 12) - 1;
+    const int pitchClass = clamped % 12;
+    return QString::fromLatin1(kNoteNames[static_cast<size_t>(pitchClass)]) + QString::number(octave);
+}
+
+QVector<TuningPreset> tuningPresets() {
+    return {
+        {QStringLiteral("Standard E"), QStringLiteral("Guitar"), {64, 59, 55, 50, 45, 40}},
+        {QStringLiteral("Eb Standard"), QStringLiteral("Guitar"), {63, 58, 54, 49, 44, 39}},
+        {QStringLiteral("D Standard"), QStringLiteral("Guitar"), {62, 57, 53, 48, 43, 38}},
+        {QStringLiteral("Drop D"), QStringLiteral("Guitar"), {64, 59, 55, 50, 45, 38}},
+        {QStringLiteral("Drop C"), QStringLiteral("Guitar"), {62, 57, 53, 48, 43, 36}},
+        {QStringLiteral("7-String Standard"), QStringLiteral("Guitar"), {64, 59, 55, 50, 45, 40, 35}},
+        {QStringLiteral("4-String Bass"), QStringLiteral("Bass"), {43, 38, 33, 28}},
+        {QStringLiteral("5-String Bass"), QStringLiteral("Bass"), {43, 38, 33, 28, 23}}
+    };
+}
+
+QVector<int> transposedTuning(const QVector<int> &tuning, int transposeSemitones) {
+    QVector<int> result;
+    result.reserve(tuning.size());
+    for (int note : tuning)
+        result.append(std::clamp(note + transposeSemitones, 0, 127));
+    return result;
+}
+
+QString tuningName(const QVector<int> &tuning) {
+    if (tuning.isEmpty())
+        return {};
+    for (const TuningPreset &preset : tuningPresets()) {
+        if (preset.tuning == tuning)
+            return preset.name;
+    }
+    QStringList names;
+    names.reserve(tuning.size());
+    for (qsizetype i = tuning.size() - 1; i >= 0; --i)
+        names.append(midiNoteName(tuning[i]));
+    return names.join(QLatin1Char(' '));
+}
+
+QString tuningLabel(const QVector<int> &tuning, int transposeSemitones) {
+    if (tuning.isEmpty())
+        return {};
+    const QString baseName = tuningName(tuning);
+    if (transposeSemitones == 0)
+        return baseName;
+    const QString shiftedName = tuningName(transposedTuning(tuning, transposeSemitones));
+    const QString sign = transposeSemitones > 0 ? QStringLiteral("+") : QString();
+    return QStringLiteral("%1 -> %2 (%3%4)")
+        .arg(baseName, shiftedName, sign)
+        .arg(transposeSemitones);
+}
+
+TabDocument createBlankDocument(const QString &title,
+                                const QString &artist,
+                                int tempo,
+                                int timeSigNum,
+                                int timeSigDen,
+                                int instrument,
+                                const QVector<int> &tuning,
+                                bool isDrums) {
+    TabDocument doc;
+    doc.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    doc.title = title.trimmed().isEmpty() ? QStringLiteral("Untitled Tab") : title.trimmed();
+    doc.artist = artist.trimmed();
+    doc.source = QStringLiteral("local");
+    doc.isFavorite = false;
+    doc.isCustom = true;
+
+    Track track;
+    track.name = defaultTrackName(instrument, isDrums);
+    track.instrument = isDrums ? 0 : std::clamp(instrument, 0, 127);
+    track.isDrums = isDrums;
+    track.tuning = isDrums ? QVector<int>{} : (tuning.isEmpty() ? QVector<int>{64, 59, 55, 50, 45, 40} : tuning);
+
+    const int safeTempo = std::clamp(tempo, 20, 320);
+    const int safeNum = std::clamp(timeSigNum, 1, 16);
+    const int safeDen = (timeSigDen == 1 || timeSigDen == 2 || timeSigDen == 4 || timeSigDen == 8 || timeSigDen == 16)
+        ? timeSigDen
+        : 4;
+
+    track.measures.reserve(4);
+    for (int i = 0; i < 4; ++i) {
+        Measure m;
+        m.tempo = safeTempo;
+        m.timeSigNum = safeNum;
+        m.timeSigDen = safeDen;
+        m.beats.reserve(safeNum);
+        for (int b = 0; b < safeNum; ++b) {
+            Beat beat;
+            beat.duration = safeDen;
+            beat.rest = true;
+            m.beats.append(beat);
+        }
+        track.measures.append(m);
+    }
+
+    doc.tracks.append(track);
+    return doc;
+}
