@@ -27,41 +27,65 @@ int defaultTrackIndex(const TabDocument &doc) {
     return 0;
 }
 
+QString normalizeScope(const QString &scope) {
+    if (scope == QLatin1String("bands") || scope == QLatin1String("songs"))
+        return scope;
+    return QStringLiteral("all");
+}
+
 }
 
 Backend::Backend(QObject *parent, FilePicker *filePicker)
     : QObject(parent)
     , m_library(QString(), this)
-    , m_songsterr(this)
+    , m_tabIndex(QString(), this)
     , m_gpImporter(this)
     , m_filePicker(filePicker ? filePicker : new PortalFilePicker(this)) {
-    connect(&m_library, &Library::favoriteTabsChanged, this, &Backend::favoriteTabsChanged);
-    connect(&m_library, &Library::myTabsChanged, this, &Backend::myTabsChanged);
+    connect(&m_library, &Library::favoriteTabsChanged, this, [this]() {
+        emit favoriteTabsChanged();
+        if (!m_searchQuery.isEmpty())
+            recomputeSearch();
+        if (!m_selectedBandKey.isEmpty())
+            recomputeSelectedBand();
+    });
+    connect(&m_library, &Library::myTabsChanged, this, [this]() {
+        emit myTabsChanged();
+        if (!m_searchQuery.isEmpty())
+            recomputeSearch();
+        if (!m_selectedBandKey.isEmpty())
+            recomputeSelectedBand();
+    });
     connect(&m_library, &Library::recentTabsChanged, this, &Backend::recentTabsChanged);
 
-    connect(&m_songsterr, &SongsterrClient::searchingChanged, this, &Backend::searchingChanged);
-    connect(&m_songsterr, &SongsterrClient::loadingTabChanged, this, &Backend::loadingTabChanged);
-    connect(&m_songsterr, &SongsterrClient::searchResultsChanged, this, &Backend::searchResultsChanged);
-    connect(&m_songsterr, &SongsterrClient::errorMessageChanged, this, [this]() {
-        if (!m_songsterr.errorMessage().isEmpty())
-            setErrorMessage(m_songsterr.errorMessage());
-    });
-    connect(&m_songsterr, &SongsterrClient::tabLoaded, this, [this](TabDocument doc) {
-        if (const std::optional<TabDocument> existing = m_library.loadTab(doc.id); existing.has_value()) {
-            doc.isFavorite = existing->isFavorite;
-            doc.isCustom = existing->isCustom;
-        }
-        QString err;
-        m_library.saveTab(doc, &err);
-        clearError();
-        openDocument(doc);
+    connect(&m_tabIndex, &TabIndex::indexingChanged, this, &Backend::indexingTabsChanged);
+    connect(&m_tabIndex, &TabIndex::indexUpdated, this, [this]() {
+        emit tabIndexChanged();
+        if (!m_searchQuery.isEmpty())
+            recomputeSearch();
+        if (!m_selectedBandKey.isEmpty())
+            recomputeSelectedBand();
     });
 
     connect(m_filePicker, &FilePicker::fileSelected, this, &Backend::importGuitarProFile);
     connect(m_filePicker, &FilePicker::failed, this, &Backend::setErrorMessage);
 
     connect(&m_gpImporter, &GpImporter::importingChanged, this, &Backend::importingTabChanged);
-    connect(&m_gpImporter, &GpImporter::importFinished, this, [this](const TabDocument &doc) {
+    connect(&m_gpImporter, &GpImporter::importFinished, this, [this](TabDocument doc) {
+        if (m_pendingIndexedOpen.has_value()) {
+            const PendingIndexedOpen pending = *m_pendingIndexedOpen;
+            m_pendingIndexedOpen.reset();
+            doc.id = pending.id;
+            doc.source = QStringLiteral("tabs-folder");
+            doc.isCustom = false;
+            if (doc.title.trimmed().isEmpty() && !pending.fallbackTitle.isEmpty())
+                doc.title = pending.fallbackTitle;
+            if (doc.artist.trimmed().isEmpty() && !pending.fallbackArtist.isEmpty())
+                doc.artist = pending.fallbackArtist;
+            if (const std::optional<TabDocument> existing = m_library.loadTab(doc.id); existing.has_value()) {
+                doc.isFavorite = existing->isFavorite;
+                doc.isCustom = existing->isCustom;
+            }
+        }
         QString err;
         if (!m_library.saveTab(doc, &err)) {
             setErrorMessage(err);
@@ -70,7 +94,12 @@ Backend::Backend(QObject *parent, FilePicker *filePicker)
         clearError();
         openDocument(doc);
     });
-    connect(&m_gpImporter, &GpImporter::importFailed, this, &Backend::setErrorMessage);
+    connect(&m_gpImporter, &GpImporter::importFailed, this, [this](const QString &err) {
+        m_pendingIndexedOpen.reset();
+        setErrorMessage(err);
+    });
+
+    m_tabIndex.rebuildIndex();
 }
 
 QVariantList Backend::tuningPresets() const {
@@ -102,20 +131,32 @@ void Backend::showPlayer() {
 bool Backend::openLocalTab(const QString &id) {
     const std::optional<TabDocument> loaded = m_library.loadTab(id);
     if (!loaded.has_value()) {
-        if (id.startsWith(QStringLiteral("songsterr-"))) {
-            bool ok = false;
-            const int songId = id.mid(10).toInt(&ok);
-            if (ok && songId > 0) {
-                openSongsterrTab(songId);
-                return true;
-            }
-        }
         setErrorMessage(QStringLiteral("Could not open local tab."));
         return false;
     }
     clearError();
     openDocument(*loaded);
     return true;
+}
+
+void Backend::openIndexedTab(const QString &id,
+                             const QString &filePath,
+                             const QString &fallbackTitle,
+                             const QString &fallbackArtist) {
+    if (!id.isEmpty()) {
+        if (const std::optional<TabDocument> cached = m_library.loadTab(id); cached.has_value()) {
+            clearError();
+            openDocument(*cached);
+            return;
+        }
+    }
+    if (filePath.trimmed().isEmpty()) {
+        setErrorMessage(QStringLiteral("Could not locate tab file."));
+        return;
+    }
+    clearError();
+    m_pendingIndexedOpen = PendingIndexedOpen{id, fallbackTitle, fallbackArtist};
+    m_gpImporter.importFile(filePath);
 }
 
 void Backend::toggleFavorite(const QString &id) {
@@ -207,6 +248,16 @@ QString Backend::tuningLabel(const QVariantList &tuning, int transposeSemitones)
     return ::tuningLabel(variantListToTuning(tuning), transposeSemitones);
 }
 
+void Backend::setSearchScope(const QString &scope) {
+    const QString normalized = normalizeScope(scope);
+    if (m_searchScope == normalized)
+        return;
+    m_searchScope = normalized;
+    emit searchScopeChanged();
+    if (!m_searchQuery.isEmpty())
+        recomputeSearch();
+}
+
 void Backend::setActiveTrackIndex(int index) {
     if (m_currentTab.tracks.isEmpty())
         index = 0;
@@ -235,24 +286,54 @@ QVariantList Backend::currentTracks() const {
 }
 
 void Backend::clearError() {
-    m_songsterr.clearError();
     setErrorMessage(QString());
 }
 
-void Backend::searchSongsterr(const QString &query) {
-    m_songsterr.search(query);
+void Backend::searchTabs(const QString &query, const QString &scope) {
+    if (!scope.isEmpty()) {
+        const QString normalized = normalizeScope(scope);
+        if (m_searchScope != normalized) {
+            m_searchScope = normalized;
+            emit searchScopeChanged();
+        }
+    }
+    m_searchQuery = query.trimmed();
+    if (!m_selectedBandKey.isEmpty()) {
+        m_selectedBandName.clear();
+        m_selectedBandKey.clear();
+        m_selectedBandSongs.clear();
+        emit selectedBandChanged();
+    }
+    recomputeSearch();
 }
 
-void Backend::clearSongsterrSearch() {
-    m_songsterr.clearSearch();
+void Backend::clearSearch() {
+    const bool hadSearch = !m_searchQuery.isEmpty() || !m_searchBands.isEmpty() || !m_searchSongs.isEmpty();
+    m_searchQuery.clear();
+    m_searchBands.clear();
+    m_searchSongs.clear();
+    if (hadSearch)
+        emit searchResultsChanged();
+    clearSelectedBand();
 }
 
-void Backend::openSongsterrTab(int songId, const QString &title, const QString &artist) {
-    m_songsterr.loadTab(songId, title, artist);
+void Backend::selectBand(const QString &artistName, const QString &artistKey) {
+    m_selectedBandName = artistName;
+    m_selectedBandKey = artistKey;
+    recomputeSelectedBand();
 }
 
-void Backend::cancelSongsterrLoad() {
-    m_songsterr.cancelLoad();
+void Backend::clearSelectedBand() {
+    if (m_selectedBandName.isEmpty() && m_selectedBandKey.isEmpty() && m_selectedBandSongs.isEmpty())
+        return;
+    m_selectedBandName.clear();
+    m_selectedBandKey.clear();
+    m_selectedBandSongs.clear();
+    emit selectedBandChanged();
+}
+
+void Backend::refreshTabIndex() {
+    m_tabIndex.rebuildIndex();
 }
 
 void Backend::importGuitarPro() {
@@ -264,10 +345,12 @@ void Backend::importGuitarPro() {
 
 void Backend::importGuitarProFile(const QString &filePath) {
     clearError();
+    m_pendingIndexedOpen.reset();
     m_gpImporter.importFile(filePath);
 }
 
 void Backend::cancelImport() {
+    m_pendingIndexedOpen.reset();
     m_gpImporter.cancel();
 }
 
@@ -292,4 +375,27 @@ void Backend::setErrorMessage(const QString &message) {
         return;
     m_errorMessage = message;
     emit errorMessageChanged();
+}
+
+void Backend::recomputeSearch() {
+    if (m_searchQuery.isEmpty()) {
+        m_searchBands.clear();
+        m_searchSongs.clear();
+    } else {
+        const TabIndex::SearchResults res = m_tabIndex.search(
+            m_searchQuery,
+            m_searchScope,
+            m_library.localEntries());
+        m_searchBands = res.bands;
+        m_searchSongs = res.songs;
+    }
+    emit searchResultsChanged();
+}
+
+void Backend::recomputeSelectedBand() {
+    if (m_selectedBandKey.isEmpty())
+        m_selectedBandSongs.clear();
+    else
+        m_selectedBandSongs = m_tabIndex.songsForBand(m_selectedBandKey, m_library.localEntries());
+    emit selectedBandChanged();
 }

@@ -12,22 +12,43 @@ Item {
 
     property string pendingDeleteId: ""
     property string pendingDeleteTitle: ""
-    property string activeSearchQuery: ""
 
     function submitSearch() {
+        searchDebounce.stop()
         const q = searchField.text.trim()
-        root.activeSearchQuery = q
         if (q.length === 0)
-            backend.clearSongsterrSearch()
+            backend.clearSearch()
         else
-            backend.searchSongsterr(q)
+            backend.searchTabs(q)
         root.searchSubmitted(q)
     }
 
     function clearSearch() {
+        searchDebounce.stop()
         searchField.text = ""
-        root.activeSearchQuery = ""
-        backend.clearSongsterrSearch()
+        backend.clearSearch()
+    }
+
+    function openSongEntry(entry) {
+        if (!entry)
+            return
+        if (entry.isLocal)
+            backend.openLocalTab(entry.id)
+        else
+            backend.openIndexedTab(entry.id, entry.filePath || "", entry.title || "", entry.artist || "")
+    }
+
+    Timer {
+        id: searchDebounce
+        interval: 120
+        repeat: false
+        onTriggered: {
+            const q = searchField.text.trim()
+            if (q.length === 0)
+                backend.clearSearch()
+            else
+                backend.searchTabs(q)
+        }
     }
 
     readonly property color surfaceColor: theme.light
@@ -38,6 +59,100 @@ Item {
         : Qt.lighter(theme.background, 1.45)
     readonly property color borderColor: Qt.alpha(theme.foreground, theme.light ? 0.12 : 0.14)
     readonly property color mutedColor: Qt.alpha(theme.foreground, 0.62)
+
+    component ScopePill: Button {
+        id: pillRoot
+
+        required property string scopeValue
+        required property string labelText
+
+        readonly property bool active: backend.searchScope === scopeValue
+
+        focusPolicy: Qt.NoFocus
+        Material.roundedScale: theme.radius
+        implicitHeight: 28
+        onClicked: backend.setSearchScope(scopeValue)
+        background: Rectangle {
+            implicitWidth: Math.max(58, pillLabel.implicitWidth + 20)
+            implicitHeight: 28
+            radius: Math.min(theme.radius, 6)
+            color: pillRoot.active
+                ? theme.accent
+                : (pillRoot.hovered ? root.surfaceHoverColor : root.surfaceColor)
+            border.width: pillRoot.active ? 0 : 1
+            border.color: root.borderColor
+        }
+        contentItem: Label {
+            id: pillLabel
+            text: pillRoot.labelText
+            font.pixelSize: 12
+            font.bold: pillRoot.active
+            color: pillRoot.active ? theme.accentForeground : theme.foreground
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+        }
+    }
+
+    component BandRow: Rectangle {
+        id: bandRoot
+
+        required property var entry
+        signal openClicked()
+
+        Layout.fillWidth: true
+        implicitHeight: 50
+        radius: theme.radius
+        color: bandHover.containsMouse ? root.surfaceHoverColor : root.surfaceColor
+        border.width: 1
+        border.color: bandHover.containsMouse ? Qt.alpha(theme.accent, 0.5) : root.borderColor
+
+        MouseArea {
+            id: bandHover
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: bandRoot.openClicked()
+        }
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 14
+            anchors.rightMargin: 14
+            spacing: 12
+
+            Label {
+                Layout.fillWidth: true
+                text: bandRoot.entry.artist || qsTr("Unknown Band")
+                font.pixelSize: 14
+                font.bold: true
+                color: theme.foreground
+                elide: Text.ElideRight
+            }
+
+            Rectangle {
+                implicitHeight: 22
+                implicitWidth: countLabel.implicitWidth + 14
+                radius: Math.min(theme.radius, 6)
+                color: Qt.alpha(theme.accent, 0.14)
+
+                Label {
+                    id: countLabel
+                    anchors.centerIn: parent
+                    text: bandRoot.entry.songCount === 1
+                        ? qsTr("1 tab")
+                        : qsTr("%1 tabs").arg(bandRoot.entry.songCount)
+                    font.pixelSize: 11
+                    color: theme.foreground
+                }
+            }
+
+            Label {
+                text: "›"
+                font.pixelSize: 18
+                color: root.mutedColor
+            }
+        }
+    }
 
     component TabRow: Rectangle {
         id: rowRoot
@@ -129,7 +244,7 @@ Item {
                 Label {
                     id: sourceLabel
                     anchors.centerIn: parent
-                    text: rowRoot.entry.source === "songsterr" ? qsTr("Songsterr") : qsTr("Imported")
+                    text: rowRoot.entry.source === "tabs-folder" ? qsTr("~/Tabs") : qsTr("Imported")
                     font.pixelSize: 11
                     color: theme.foreground
                 }
@@ -223,145 +338,184 @@ Item {
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.top: parent.top
             anchors.topMargin: 28
-            spacing: 26
+            spacing: 24
 
-            RowLayout {
+            ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 10
 
-                Rectangle {
+                RowLayout {
                     Layout.fillWidth: true
-                    implicitHeight: 44
-                    radius: theme.radius
-                    color: root.surfaceColor
-                    border.width: 1
-                    border.color: searchField.activeFocus ? theme.accent : root.borderColor
+                    spacing: 10
 
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 14
-                        anchors.rightMargin: 6
-                        spacing: 8
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 44
+                        radius: theme.radius
+                        color: root.surfaceColor
+                        border.width: 1
+                        border.color: searchField.activeFocus ? theme.accent : root.borderColor
 
-                        Item {
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 14
+                            anchors.rightMargin: 6
+                            spacing: 8
 
-                            Label {
-                                anchors.verticalCenter: parent.verticalCenter
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                visible: searchField.text.length === 0
-                                text: qsTr("Search Songsterr tabs by song or artist...")
-                                color: root.mutedColor
-                                font.pixelSize: 14
-                                elide: Text.ElideRight
+                            Item {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+
+                                Label {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    visible: searchField.text.length === 0
+                                    text: qsTr("Search local tabs by band or song (e.g. \"bodom\")...")
+                                    color: root.mutedColor
+                                    font.pixelSize: 14
+                                    elide: Text.ElideRight
+                                }
+
+                                TextInput {
+                                    id: searchField
+                                    anchors.fill: parent
+                                    color: theme.foreground
+                                    selectionColor: theme.accent
+                                    selectedTextColor: theme.accentForeground
+                                    font.pixelSize: 14
+                                    verticalAlignment: TextInput.AlignVCenter
+                                    clip: true
+                                    onTextChanged: searchDebounce.restart()
+                                    onAccepted: root.submitSearch()
+                                }
                             }
 
-                            TextInput {
-                                id: searchField
-                                anchors.fill: parent
-                                color: theme.foreground
-                                selectionColor: theme.accent
-                                selectedTextColor: theme.accentForeground
-                                font.pixelSize: 14
-                                verticalAlignment: TextInput.AlignVCenter
-                                clip: true
-                                onAccepted: root.submitSearch()
+                            ToolButton {
+                                id: clearSearchBtn
+                                visible: searchField.text.length > 0 || backend.searchQuery.length > 0 || backend.selectedBandKey.length > 0
+                                implicitWidth: 28
+                                implicitHeight: 28
+                                focusPolicy: Qt.NoFocus
+                                onClicked: root.clearSearch()
+                                contentItem: Label {
+                                    text: "×"
+                                    font.pixelSize: 16
+                                    color: root.mutedColor
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
                             }
-                        }
 
-                        ToolButton {
-                            id: clearSearchBtn
-                            visible: searchField.text.length > 0 || root.activeSearchQuery.length > 0
-                            implicitWidth: 28
-                            implicitHeight: 28
-                            focusPolicy: Qt.NoFocus
-                            onClicked: root.clearSearch()
-                            contentItem: Label {
-                                text: "×"
-                                font.pixelSize: 16
-                                color: root.mutedColor
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
-                            }
-                        }
-
-                        Button {
-                            id: searchBtn
-                            text: backend.searching ? qsTr("Searching...") : qsTr("Search")
-                            highlighted: true
-                            focusPolicy: Qt.NoFocus
-                            Material.roundedScale: theme.radius
-                            implicitHeight: 32
-                            onClicked: root.submitSearch()
-                            background: Rectangle {
-                                implicitWidth: Math.max(82, searchBtnLabel.implicitWidth + 24)
+                            Button {
+                                id: searchBtn
+                                text: qsTr("Search")
+                                highlighted: true
+                                focusPolicy: Qt.NoFocus
+                                Material.roundedScale: theme.radius
                                 implicitHeight: 32
-                                radius: Math.max(0, theme.radius - 2)
-                                color: searchBtn.hovered ? Qt.lighter(theme.accent, 1.08) : theme.accent
+                                onClicked: root.submitSearch()
+                                background: Rectangle {
+                                    implicitWidth: Math.max(82, searchBtnLabel.implicitWidth + 24)
+                                    implicitHeight: 32
+                                    radius: Math.max(0, theme.radius - 2)
+                                    color: searchBtn.hovered ? Qt.lighter(theme.accent, 1.08) : theme.accent
+                                }
+                                contentItem: Label {
+                                    id: searchBtnLabel
+                                    text: searchBtn.text
+                                    font.pixelSize: 13
+                                    font.bold: true
+                                    color: theme.accentForeground
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
                             }
-                            contentItem: Label {
-                                id: searchBtnLabel
-                                text: searchBtn.text
-                                font.pixelSize: 13
-                                font.bold: true
-                                color: theme.accentForeground
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
-                            }
+                        }
+                    }
+
+                    Button {
+                        id: newTabBtn
+                        text: qsTr("New Tab")
+                        focusPolicy: Qt.NoFocus
+                        Material.roundedScale: theme.radius
+                        implicitHeight: 44
+                        onClicked: root.newTabRequested()
+                        background: Rectangle {
+                            implicitWidth: 104
+                            implicitHeight: 44
+                            radius: theme.radius
+                            color: newTabBtn.hovered ? root.surfaceHoverColor : root.surfaceColor
+                            border.width: 1
+                            border.color: root.borderColor
+                        }
+                        contentItem: Label {
+                            text: newTabBtn.text
+                            font.pixelSize: 13
+                            font.bold: true
+                            color: theme.foreground
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                    }
+
+                    Button {
+                        id: importGpBtn
+                        text: backend.importingTab ? qsTr("Importing...") : qsTr("Import GP")
+                        enabled: !backend.importingTab
+                        focusPolicy: Qt.NoFocus
+                        Material.roundedScale: theme.radius
+                        implicitHeight: 44
+                        onClicked: root.importRequested()
+                        background: Rectangle {
+                            implicitWidth: 108
+                            implicitHeight: 44
+                            radius: theme.radius
+                            color: importGpBtn.hovered ? root.surfaceHoverColor : root.surfaceColor
+                            border.width: 1
+                            border.color: root.borderColor
+                        }
+                        contentItem: Label {
+                            text: importGpBtn.text
+                            font.pixelSize: 13
+                            font.bold: true
+                            color: theme.foreground
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
                         }
                     }
                 }
 
-                Button {
-                    id: newTabBtn
-                    text: qsTr("New Tab")
-                    focusPolicy: Qt.NoFocus
-                    Material.roundedScale: theme.radius
-                    implicitHeight: 44
-                    onClicked: root.newTabRequested()
-                    background: Rectangle {
-                        implicitWidth: 104
-                        implicitHeight: 44
-                        radius: theme.radius
-                        color: newTabBtn.hovered ? root.surfaceHoverColor : root.surfaceColor
-                        border.width: 1
-                        border.color: root.borderColor
-                    }
-                    contentItem: Label {
-                        text: newTabBtn.text
-                        font.pixelSize: 13
-                        font.bold: true
-                        color: theme.foreground
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                    }
-                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
 
-                Button {
-                    id: importGpBtn
-                    text: backend.importingTab ? qsTr("Importing...") : qsTr("Import GP")
-                    enabled: !backend.importingTab
-                    focusPolicy: Qt.NoFocus
-                    Material.roundedScale: theme.radius
-                    implicitHeight: 44
-                    onClicked: root.importRequested()
-                    background: Rectangle {
-                        implicitWidth: 108
-                        implicitHeight: 44
-                        radius: theme.radius
-                        color: importGpBtn.hovered ? root.surfaceHoverColor : root.surfaceColor
-                        border.width: 1
-                        border.color: root.borderColor
+                    ScopePill {
+                        scopeValue: "all"
+                        labelText: qsTr("All")
                     }
-                    contentItem: Label {
-                        text: importGpBtn.text
-                        font.pixelSize: 13
-                        font.bold: true
-                        color: theme.foreground
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
+
+                    ScopePill {
+                        scopeValue: "bands"
+                        labelText: qsTr("Bands")
+                    }
+
+                    ScopePill {
+                        scopeValue: "songs"
+                        labelText: qsTr("Songs")
+                    }
+
+                    Item { Layout.fillWidth: true }
+
+                    Label {
+                        visible: backend.indexingTabs || backend.tabsFolderAvailable
+                        text: backend.indexingTabs
+                            ? qsTr("Indexing ~/Tabs...")
+                            : qsTr("%1 tabs · %2 bands in ~/Tabs")
+                                .arg(backend.indexedTabCount)
+                                .arg(backend.indexedBandCount)
+                        font.pixelSize: 12
+                        color: root.mutedColor
                     }
                 }
             }
@@ -369,76 +523,168 @@ Item {
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 10
-                visible: root.activeSearchQuery.length > 0 || backend.searching || backend.searchResults.length > 0
+                visible: backend.selectedBandKey.length > 0
 
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 8
+                    spacing: 10
 
-                    Label {
-                        text: qsTr("Songsterr Results")
-                        font.pixelSize: 16
-                        font.bold: true
-                        color: theme.foreground
-                    }
-
-                    Label {
-                        visible: root.activeSearchQuery.length > 0
-                        text: qsTr("for \"%1\"").arg(root.activeSearchQuery)
-                        font.pixelSize: 12
-                        color: root.mutedColor
-                        elide: Text.ElideRight
-                    }
-
-                    Item { Layout.fillWidth: true }
-
-                    Label {
-                        visible: !backend.searching && backend.searchResults.length > 0
-                        text: backend.searchResults.length.toString()
-                        font.pixelSize: 12
-                        color: root.mutedColor
-                    }
-
-                    ToolButton {
-                        id: dismissResultsBtn
+                    Button {
+                        id: backToResultsBtn
+                        text: qsTr("← Back")
                         focusPolicy: Qt.NoFocus
-                        implicitHeight: 26
-                        onClicked: root.clearSearch()
+                        Material.roundedScale: theme.radius
+                        implicitHeight: 30
+                        onClicked: backend.clearSelectedBand()
                         background: Rectangle {
+                            implicitWidth: backBtnLabel.implicitWidth + 20
+                            implicitHeight: 30
                             radius: Math.min(theme.radius, 6)
-                            color: dismissResultsBtn.hovered ? Qt.alpha(theme.foreground, 0.08) : "transparent"
+                            color: backToResultsBtn.hovered ? root.surfaceHoverColor : root.surfaceColor
+                            border.width: 1
+                            border.color: root.borderColor
                         }
                         contentItem: Label {
-                            text: qsTr("Clear")
+                            id: backBtnLabel
+                            text: backToResultsBtn.text
                             font.pixelSize: 12
-                            color: root.mutedColor
+                            color: theme.foreground
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
                         }
                     }
+
+                    Label {
+                        text: backend.selectedBandName
+                        font.pixelSize: 16
+                        font.bold: true
+                        color: theme.foreground
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
+                    }
+
+                    Label {
+                        text: backend.selectedBandSongs.length === 1
+                            ? qsTr("1 tab")
+                            : qsTr("%1 tabs").arg(backend.selectedBandSongs.length)
+                        font.pixelSize: 12
+                        color: root.mutedColor
+                    }
                 }
 
                 EmptyNotice {
-                    visible: backend.searching
-                    message: qsTr("Searching Songsterr...")
-                }
-
-                EmptyNotice {
-                    visible: !backend.searching && backend.searchResults.length === 0 && root.activeSearchQuery.length > 0
-                    message: qsTr("No Songsterr tabs found for \"%1\".").arg(root.activeSearchQuery)
+                    visible: backend.selectedBandSongs.length === 0
+                    message: qsTr("No tabs found for %1.").arg(backend.selectedBandName)
                 }
 
                 Repeater {
-                    model: backend.searching ? [] : backend.searchResults
+                    model: backend.selectedBandSongs
                     delegate: TabRow {
                         required property var modelData
                         entry: modelData
-                        showFavorite: false
-                        onOpenClicked: backend.openSongsterrTab(
-                            modelData.songId,
-                            modelData.title || "",
-                            modelData.artist || "")
+                        showFavorite: !!modelData.isLocal
+                        onOpenClicked: root.openSongEntry(modelData)
+                        onFavoriteClicked: backend.toggleFavorite(modelData.id)
                     }
+                }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 16
+                visible: backend.selectedBandKey.length === 0 && backend.searchQuery.length > 0
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+                    visible: backend.searchScope !== "songs" && backend.searchBands.length > 0
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        Label {
+                            text: qsTr("Bands")
+                            font.pixelSize: 16
+                            font.bold: true
+                            color: theme.foreground
+                        }
+
+                        Label {
+                            text: qsTr("matching \"%1\"").arg(backend.searchQuery)
+                            font.pixelSize: 12
+                            color: root.mutedColor
+                            elide: Text.ElideRight
+                        }
+
+                        Item { Layout.fillWidth: true }
+
+                        Label {
+                            text: backend.searchBands.length.toString()
+                            font.pixelSize: 12
+                            color: root.mutedColor
+                        }
+                    }
+
+                    Repeater {
+                        model: backend.searchBands
+                        delegate: BandRow {
+                            required property var modelData
+                            entry: modelData
+                            onOpenClicked: backend.selectBand(modelData.artist, modelData.artistKey)
+                        }
+                    }
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+                    visible: backend.searchScope !== "bands" && backend.searchSongs.length > 0
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        Label {
+                            text: qsTr("Songs")
+                            font.pixelSize: 16
+                            font.bold: true
+                            color: theme.foreground
+                        }
+
+                        Label {
+                            text: qsTr("matching \"%1\"").arg(backend.searchQuery)
+                            font.pixelSize: 12
+                            color: root.mutedColor
+                            elide: Text.ElideRight
+                        }
+
+                        Item { Layout.fillWidth: true }
+
+                        Label {
+                            text: backend.searchSongs.length.toString()
+                            font.pixelSize: 12
+                            color: root.mutedColor
+                        }
+                    }
+
+                    Repeater {
+                        model: backend.searchSongs
+                        delegate: TabRow {
+                            required property var modelData
+                            entry: modelData
+                            showFavorite: !!modelData.isLocal
+                            onOpenClicked: root.openSongEntry(modelData)
+                            onFavoriteClicked: backend.toggleFavorite(modelData.id)
+                        }
+                    }
+                }
+
+                EmptyNotice {
+                    visible: backend.searchBands.length === 0 && backend.searchSongs.length === 0
+                    message: backend.indexingTabs
+                        ? qsTr("Still indexing ~/Tabs...")
+                        : qsTr("No matching bands or songs found for \"%1\".").arg(backend.searchQuery)
                 }
             }
 
@@ -475,7 +721,7 @@ Item {
 
                 EmptyNotice {
                     visible: backend.recentTabs.length === 0
-                    message: qsTr("No recently viewed tabs yet. Search Songsterr, create a new tab, or import a Guitar Pro file.")
+                    message: qsTr("No recently viewed tabs yet. Search your local library, create a new tab, or import a Guitar Pro file.")
                 }
 
                 Repeater {

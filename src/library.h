@@ -40,6 +40,7 @@ public:
     QVariantList favoriteTabs() const;
     QVariantList myTabs() const;
     QVariantList recentTabs() const;
+    const QVector<LibraryEntry> &localEntries() const { return m_localTabs; }
 
     bool hasLocalTab(const QString &id) const;
     std::optional<TabDocument> loadTab(const QString &id) const;

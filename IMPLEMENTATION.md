@@ -59,20 +59,16 @@ Each task below is designed to be completed by **one fresh agent session** in is
 
 ---
 
-- [x] **Task 4: Songsterr Online Search & Tab Fetcher**
-  - **Goal**: Search Songsterr's public API and load full multi-track tabs + YouTube sync points into `TabDocument`.
-  - **Files**: `src/songsterrclient.{h,cpp}`, wire into `src/backend.{h,cpp}`, `src/HomeView.qml`, `src/QuickSearchOverlay.qml`.
+- [x] **Task 4: Local-First Tab Indexer & Intelligent Band/Song Search**
+  - **Goal**: Index `~/Tabs` (if present) alongside `~/.local/share/omariff/tabs/` on a background thread and provide fast partial search distinguishing bands and songs.
+  - **Files**: `src/tabindex.{h,cpp}`, wire into `src/backend.{h,cpp}`, `src/library.h`, `src/HomeView.qml`, `src/QuickSearchOverlay.qml`, `src/Main.qml` (remove `src/songsterrclient.{h,cpp}`).
   - **Details**:
-    - Use `QNetworkAccessManager` asynchronously (never block GUI thread; expose `searching`, `loadingTab`, `searchResults`, `errorMessage` properties).
-    - Search: `GET https://www.songsterr.com/api/songs?pattern=<encodedQuery>`.
-    - Load tab:
-      1. `GET https://www.songsterr.com/api/meta/<songId>` -> get `revisionId`, `image`, tracks metadata.
-      2. Fetch Songsterr CDN JSON for each track (inspect meta response fields for CDN base/image path; handle gzipped JSON cleanly).
-      3. `GET https://www.songsterr.com/api/video-points/<songId>/<revisionId>/list` -> populate `youtubeVideoId` and `syncPoints`.
-    - Parse measures, beats, durations, dots, tuplets, rests, notes, fret/string, techniques (`hp`, `slide`, `bend`, `vibrato`, `tie`, `ghost`, `palmMute`), drum tracks (map GM notes to the 6 drum lanes), and tunings into `TabDocument`.
-    - Opening a Songsterr tab caches its normalized JSON and records it in Recent 10 History, then opens the Player view (defaulting to the first guitar track if present).
-  - **Note (revisit later)**: Songsterr currently rejects non-browser requests on `/api/*` with `ERR_ACCESS_POLICY`. Kept as-is for now; revisit online tab sourcing later.
-  - **Verify**: `bin/build`, `qmllint`.
+    - Scan `~/Tabs` asynchronously on a `QThread` (never block GUI thread) for `.gp3`, `.gp4`, `.gp5`, and `.gp` files, extracting band and song names from the existing `<bucket>/<Band Name>/<Band - Song>.gp*` folder structure.
+    - Normalize text (case-insensitive, diacritic-insensitive, apostrophe-insensitive) and rank partial/multi-token matches across both `~/.local/share/omariff/tabs/` and `~/Tabs`.
+    - Distinguish **Bands** vs **Songs** with `All` / `Bands` / `Songs` scope pills and band drill-down (clicking a band lists all of its songs).
+    - Opening a `~/Tabs` entry checks `~/.local/share/omariff/tabs/<deterministicId>.json` first; if not cached, parses via `GpImporter` off the GUI thread, caches the JSON locally, records it in Recent 10, and opens Player view.
+    - Wire `Ctrl+K` `QuickSearchOverlay.qml` to search Favorites, My Tabs, Recent 10, Bands, and Songs.
+  - **Verify**: `bin/build`, `qmllint`, `omarchy agent look app -- ./build/omariff` (dark + `--theme catppuccin-latte`).
 
 ---
 

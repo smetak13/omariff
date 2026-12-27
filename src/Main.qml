@@ -277,7 +277,7 @@ ApplicationWindow {
             Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: visible ? 40 : 0
-                visible: backend.loadingTab || backend.importingTab
+                visible: backend.importingTab
                 color: Qt.alpha(theme.accent, 0.14)
 
                 RowLayout {
@@ -288,9 +288,7 @@ ApplicationWindow {
 
                     Label {
                         Layout.fillWidth: true
-                        text: backend.importingTab
-                            ? qsTr("Importing Guitar Pro tab...")
-                            : qsTr("Loading tab from Songsterr...")
+                        text: qsTr("Opening Guitar Pro tab...")
                         font.pixelSize: 13
                         color: theme.foreground
                         elide: Text.ElideRight
@@ -299,12 +297,7 @@ ApplicationWindow {
                     ToolButton {
                         implicitHeight: 28
                         focusPolicy: Qt.NoFocus
-                        onClicked: {
-                            if (backend.importingTab)
-                                backend.cancelImport()
-                            else
-                                backend.cancelSongsterrLoad()
-                        }
+                        onClicked: backend.cancelImport()
                         contentItem: Label {
                             text: qsTr("Cancel")
                             font.pixelSize: 12

@@ -3,11 +3,12 @@
 #include <QObject>
 #include <QString>
 #include <QVariantList>
+#include <optional>
 
 #include "filepicker.h"
 #include "gpimporter.h"
 #include "library.h"
-#include "songsterrclient.h"
+#include "tabindex.h"
 #include "tabmodel.h"
 
 class Backend : public QObject {
@@ -24,10 +25,18 @@ class Backend : public QObject {
     Q_PROPERTY(bool currentTabIsFavorite READ currentTabIsFavorite NOTIFY currentTabChanged)
     Q_PROPERTY(bool currentTabIsCustom READ currentTabIsCustom NOTIFY currentTabChanged)
     Q_PROPERTY(QString errorMessage READ errorMessage NOTIFY errorMessageChanged)
-    Q_PROPERTY(bool searching READ searching NOTIFY searchingChanged)
-    Q_PROPERTY(bool loadingTab READ loadingTab NOTIFY loadingTabChanged)
     Q_PROPERTY(bool importingTab READ importingTab NOTIFY importingTabChanged)
-    Q_PROPERTY(QVariantList searchResults READ searchResults NOTIFY searchResultsChanged)
+    Q_PROPERTY(bool indexingTabs READ indexingTabs NOTIFY indexingTabsChanged)
+    Q_PROPERTY(int indexedTabCount READ indexedTabCount NOTIFY tabIndexChanged)
+    Q_PROPERTY(int indexedBandCount READ indexedBandCount NOTIFY tabIndexChanged)
+    Q_PROPERTY(bool tabsFolderAvailable READ tabsFolderAvailable NOTIFY tabIndexChanged)
+    Q_PROPERTY(QString searchQuery READ searchQuery NOTIFY searchResultsChanged)
+    Q_PROPERTY(QString searchScope READ searchScope WRITE setSearchScope NOTIFY searchScopeChanged)
+    Q_PROPERTY(QVariantList searchBands READ searchBands NOTIFY searchResultsChanged)
+    Q_PROPERTY(QVariantList searchSongs READ searchSongs NOTIFY searchResultsChanged)
+    Q_PROPERTY(QString selectedBandName READ selectedBandName NOTIFY selectedBandChanged)
+    Q_PROPERTY(QString selectedBandKey READ selectedBandKey NOTIFY selectedBandChanged)
+    Q_PROPERTY(QVariantList selectedBandSongs READ selectedBandSongs NOTIFY selectedBandChanged)
     Q_PROPERTY(int activeTrackIndex READ activeTrackIndex WRITE setActiveTrackIndex NOTIFY activeTrackIndexChanged)
     Q_PROPERTY(QVariantList currentTracks READ currentTracks NOTIFY currentTabChanged)
 
@@ -47,10 +56,19 @@ public:
     bool currentTabIsFavorite() const { return m_currentTab.isFavorite; }
     bool currentTabIsCustom() const { return m_currentTab.isCustom; }
     QString errorMessage() const { return m_errorMessage; }
-    bool searching() const { return m_songsterr.searching(); }
-    bool loadingTab() const { return m_songsterr.loadingTab(); }
     bool importingTab() const { return m_gpImporter.importing(); }
-    QVariantList searchResults() const { return m_songsterr.searchResults(); }
+    bool indexingTabs() const { return m_tabIndex.indexing(); }
+    int indexedTabCount() const { return m_tabIndex.indexedTabCount(); }
+    int indexedBandCount() const { return m_tabIndex.indexedBandCount(); }
+    bool tabsFolderAvailable() const { return m_tabIndex.tabsFolderAvailable(); }
+    QString searchQuery() const { return m_searchQuery; }
+    QString searchScope() const { return m_searchScope; }
+    void setSearchScope(const QString &scope);
+    QVariantList searchBands() const { return m_searchBands; }
+    QVariantList searchSongs() const { return m_searchSongs; }
+    QString selectedBandName() const { return m_selectedBandName; }
+    QString selectedBandKey() const { return m_selectedBandKey; }
+    QVariantList selectedBandSongs() const { return m_selectedBandSongs; }
     int activeTrackIndex() const { return m_activeTrackIndex; }
     void setActiveTrackIndex(int index);
     QVariantList currentTracks() const;
@@ -58,6 +76,10 @@ public:
     Q_INVOKABLE void showHome();
     Q_INVOKABLE void showPlayer();
     Q_INVOKABLE bool openLocalTab(const QString &id);
+    Q_INVOKABLE void openIndexedTab(const QString &id,
+                                    const QString &filePath,
+                                    const QString &fallbackTitle = QString(),
+                                    const QString &fallbackArtist = QString());
     Q_INVOKABLE void toggleFavorite(const QString &id = QString());
     Q_INVOKABLE bool saveCurrentTab();
     Q_INVOKABLE bool deleteLocalTab(const QString &id);
@@ -71,12 +93,11 @@ public:
                                   bool isDrums);
     Q_INVOKABLE QString tuningLabel(const QVariantList &tuning, int transposeSemitones = 0) const;
     Q_INVOKABLE void clearError();
-    Q_INVOKABLE void searchSongsterr(const QString &query);
-    Q_INVOKABLE void clearSongsterrSearch();
-    Q_INVOKABLE void openSongsterrTab(int songId,
-                                      const QString &title = QString(),
-                                      const QString &artist = QString());
-    Q_INVOKABLE void cancelSongsterrLoad();
+    Q_INVOKABLE void searchTabs(const QString &query, const QString &scope = QString());
+    Q_INVOKABLE void clearSearch();
+    Q_INVOKABLE void selectBand(const QString &artistName, const QString &artistKey);
+    Q_INVOKABLE void clearSelectedBand();
+    Q_INVOKABLE void refreshTabIndex();
     Q_INVOKABLE void importGuitarPro();
     Q_INVOKABLE void importGuitarProFile(const QString &filePath);
     Q_INVOKABLE void cancelImport();
@@ -93,22 +114,41 @@ signals:
     void recentTabsChanged();
     void currentTabChanged();
     void errorMessageChanged();
-    void searchingChanged();
-    void loadingTabChanged();
     void importingTabChanged();
+    void indexingTabsChanged();
+    void tabIndexChanged();
+    void searchScopeChanged();
     void searchResultsChanged();
+    void selectedBandChanged();
     void activeTrackIndexChanged();
 
 private:
+    struct PendingIndexedOpen {
+        QString id;
+        QString fallbackTitle;
+        QString fallbackArtist;
+    };
+
     void setCurrentView(const QString &view);
     void setErrorMessage(const QString &message);
+    void recomputeSearch();
+    void recomputeSelectedBand();
 
     QString m_currentView = QStringLiteral("home");
     Library m_library;
-    SongsterrClient m_songsterr;
+    TabIndex m_tabIndex;
     GpImporter m_gpImporter;
     FilePicker *m_filePicker = nullptr;
     TabDocument m_currentTab;
     int m_activeTrackIndex = 0;
     QString m_errorMessage;
+
+    QString m_searchQuery;
+    QString m_searchScope = QStringLiteral("all");
+    QVariantList m_searchBands;
+    QVariantList m_searchSongs;
+    QString m_selectedBandName;
+    QString m_selectedBandKey;
+    QVariantList m_selectedBandSongs;
+    std::optional<PendingIndexedOpen> m_pendingIndexedOpen;
 };

@@ -29,7 +29,7 @@ Popup {
         const seen = {}
         const result = []
 
-        function appendList(list, groupLabel, isOnline) {
+        function appendLocalList(list, groupLabel) {
             if (!list)
                 return
             for (let i = 0; i < list.length; ++i) {
@@ -38,40 +38,76 @@ Popup {
                     continue
                 const title = (item.title || "").toLowerCase()
                 const artist = (item.artist || "").toLowerCase()
-                if (isOnline || q.length === 0 || title.indexOf(q) !== -1 || artist.indexOf(q) !== -1) {
+                if (q.length === 0 || title.indexOf(q) !== -1 || artist.indexOf(q) !== -1) {
                     seen[item.id] = true
                     result.push({
+                        kind: "local",
                         id: item.id,
-                        songId: item.songId || 0,
-                        isOnline: isOnline,
+                        filePath: "",
+                        artistKey: "",
                         title: item.title || qsTr("Untitled Tab"),
                         artist: item.artist || "",
                         group: groupLabel,
-                        isFavorite: !!item.isFavorite,
-                        instruments: item.instruments || []
+                        isFavorite: !!item.isFavorite
                     })
                 }
             }
         }
 
-        appendList(backend.favoriteTabs, qsTr("Favorite"), false)
-        appendList(backend.myTabs, qsTr("My Tab"), false)
-        appendList(backend.recentTabs, qsTr("Recent"), false)
-        if (q.length >= 2)
-            appendList(backend.searchResults, qsTr("Songsterr"), true)
+        appendLocalList(backend.favoriteTabs, qsTr("Favorite"))
+        appendLocalList(backend.myTabs, qsTr("My Tab"))
+        appendLocalList(backend.recentTabs, qsTr("Recent"))
+
+        if (q.length >= 2) {
+            const bands = backend.searchBands || []
+            for (let i = 0; i < Math.min(bands.length, 8); ++i) {
+                const b = bands[i]
+                if (!b || !b.artistKey)
+                    continue
+                result.push({
+                    kind: "band",
+                    id: "band:" + b.artistKey,
+                    filePath: "",
+                    artistKey: b.artistKey,
+                    title: b.artist || qsTr("Unknown Band"),
+                    artist: b.songCount === 1 ? qsTr("1 tab") : qsTr("%1 tabs").arg(b.songCount),
+                    group: qsTr("Band"),
+                    isFavorite: false
+                })
+            }
+
+            const songs = backend.searchSongs || []
+            for (let i = 0; i < Math.min(songs.length, 20); ++i) {
+                const s = songs[i]
+                if (!s || !s.id || seen[s.id])
+                    continue
+                seen[s.id] = true
+                result.push({
+                    kind: s.isLocal ? "local" : "indexed",
+                    id: s.id,
+                    filePath: s.filePath || "",
+                    artistKey: "",
+                    title: s.title || qsTr("Untitled Tab"),
+                    artist: s.artist || "",
+                    group: s.isLocal ? qsTr("Local") : qsTr("~/Tabs"),
+                    isFavorite: !!s.isFavorite
+                })
+            }
+        }
+
         return result
     }
 
     Timer {
         id: searchDebounce
-        interval: 350
+        interval: 120
         repeat: false
         onTriggered: {
             const q = queryField.text.trim()
             if (q.length >= 2)
-                backend.searchSongsterr(q)
+                backend.searchTabs(q, "all")
             else
-                backend.clearSongsterrSearch()
+                backend.clearSearch()
         }
     }
 
@@ -89,8 +125,12 @@ Popup {
         const item = filteredItems[idx]
         if (!item)
             return
-        if (item.isOnline && item.songId > 0) {
-            backend.openSongsterrTab(item.songId, item.title, item.artist)
+        if (item.kind === "band") {
+            backend.selectBand(item.title, item.artistKey)
+            backend.showHome()
+            close()
+        } else if (item.kind === "indexed") {
+            backend.openIndexedTab(item.id, item.filePath, item.title, item.artist)
             close()
         } else if (item.id) {
             backend.openLocalTab(item.id)
@@ -141,7 +181,7 @@ Popup {
                         anchors.left: parent.left
                         anchors.right: parent.right
                         visible: queryField.text.length === 0
-                        text: qsTr("Quick switch: Favorites, My Tabs, Recent, or Songsterr...")
+                        text: qsTr("Quick switch: Favorites, My Tabs, Recent, Bands, or Songs...")
                         color: popup.mutedColor
                         font.pixelSize: 14
                         elide: Text.ElideRight
@@ -171,8 +211,8 @@ Popup {
                 }
 
                 Label {
-                    visible: backend.searching && queryField.text.trim().length >= 2
-                    text: qsTr("Searching...")
+                    visible: backend.indexingTabs && queryField.text.trim().length >= 2
+                    text: qsTr("Indexing...")
                     font.pixelSize: 11
                     color: popup.mutedColor
                 }
@@ -268,14 +308,16 @@ Popup {
                         implicitHeight: 22
                         implicitWidth: groupText.implicitWidth + 12
                         radius: Math.min(theme.radius, 5)
-                        color: Qt.alpha(theme.foreground, 0.08)
+                        color: modelData.kind === "band"
+                            ? Qt.alpha(theme.accent, 0.16)
+                            : Qt.alpha(theme.foreground, 0.08)
 
                         Label {
                             id: groupText
                             anchors.centerIn: parent
                             text: modelData.group
                             font.pixelSize: 11
-                            color: popup.mutedColor
+                            color: modelData.kind === "band" ? theme.foreground : popup.mutedColor
                         }
                     }
                 }
@@ -284,10 +326,10 @@ Popup {
             Label {
                 anchors.centerIn: parent
                 visible: popup.filteredItems.length === 0
-                text: backend.searching
-                    ? qsTr("Searching Songsterr for \"%1\"...").arg(queryField.text.trim())
+                text: backend.indexingTabs
+                    ? qsTr("Indexing ~/Tabs...")
                     : (queryField.text.trim().length > 0
-                        ? qsTr("No tabs match \"%1\".").arg(queryField.text.trim())
+                        ? qsTr("No tabs or bands match \"%1\".").arg(queryField.text.trim())
                         : qsTr("No tabs in Favorites, My Tabs, or Recent history yet."))
                 font.pixelSize: 13
                 color: popup.mutedColor

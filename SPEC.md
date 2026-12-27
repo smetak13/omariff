@@ -120,22 +120,21 @@ Every tab — whether fetched from Songsterr, imported from Guitar Pro, or creat
 ### 5.1 Home Screen & Navigation
 
 - **Home View** contains:
-  - **Songsterr Search Bar** (live/submit search with artist, title, available instrument badges).
-  - **Recent Tabs (last 10)** — the 10 last viewed tabs (Songsterr, imported GP files, favorites, or local tabs).
-  - **Favorites** — any tab the user starred/favorited (automatically copied and stored locally in `~/.local/share/omariff/tabs/` for offline access).
-  - **My Tabs** — user-created tabs, imported GP files, and user-edited copies of Songsterr tabs (with open, favorite toggle, and delete actions).
+  - **Local Tab Search Bar** with `All` / `Bands` / `Songs` scope pills (intelligent partial & multi-token search across `~/.local/share/omariff/tabs/` and `~/Tabs` if present, distinguishing matching bands with drill-down from matching songs).
+  - **Recent Tabs (last 10)** — the 10 last viewed tabs (`~/Tabs` GP files, imported GP files, favorites, or local tabs).
+  - **Favorites** — any tab the user starred/favorited (automatically stored locally in `~/.local/share/omariff/tabs/` for offline access).
+  - **My Tabs** — user-created tabs, explicitly imported GP files, and user-edited copies of tabs (with open, favorite toggle, and delete actions).
   - **New Tab** button (dialog: title, artist, tempo, time signature, initial instrument + tuning) and **Import GP** button.
 - Clicking any tab opens the full-width **Player / Editor View** (with a **Favorite ★** toggle button in the top bar).
-- **Back to Home** button and **`Ctrl+K` Quick Switcher Overlay** (searches Favorites, My Tabs, Recent 10, and Songsterr from anywhere).
+- **Back to Home** button and **`Ctrl+K` Quick Switcher Overlay** (searches Favorites, My Tabs, Recent 10, Bands, and Songs from anywhere).
 
 ### 5.2 Tab Sources & Importers
 
-1. **Songsterr Online Provider** *(TBD — revisit later)*:
-   - **Known blocker**: Songsterr currently blocks non-browser clients on `/api/*` with `ERR_ACCESS_POLICY`. Keep the client code as-is for now and decide on an alternative online tab source or workflow later.
-   - Search: `GET https://www.songsterr.com/api/songs?pattern=<query>`
-   - Metadata: `GET https://www.songsterr.com/api/meta/<songId>` (resolves `revisionId`, `image`, tracks).
-   - Track data: Fetch Songsterr CDN JSON chunks per track and convert measures, beats, notes, tunings, tempos, and techniques into `TabDocument`.
-   - Video sync points: `GET https://www.songsterr.com/api/video-points/<songId>/<revisionId>/list` (extracts `videoId` and measure-to-second `points`).
+1. **Local Tab Library Indexer (`~/Tabs` + `~/.local/share/omariff/tabs/`)**:
+   - Scans `~/Tabs` asynchronously on a background thread (if the folder exists), indexing `.gp3`, `.gp4`, `.gp5`, and `.gp` files using the existing `<bucket>/<Band Name>/<Band - Song>.gp*` folder structure (and flat/2-level layouts).
+   - Combines indexed `~/Tabs` entries with saved local tabs in `~/.local/share/omariff/tabs/` (deduplicated by deterministic ID, preferring cached local copies).
+   - Intelligent partial & multi-token search with accent/apostrophe normalization, distinguishing **Bands** (click to browse all songs for that band) from **Songs**, with `All` / `Bands` / `Songs` scope filtering.
+   - Opening a tab from `~/Tabs` imports it off the GUI thread, caches its normalized JSON in `~/.local/share/omariff/tabs/`, records it in Recent 10, and opens the Player view.
 2. **Guitar Pro Importer**:
    - Native portal file picker filtering `*.gp3 *.gp4 *.gp5 *.gp`.
    - Binary parser for `.gp3`, `.gp4`, `.gp5`.
